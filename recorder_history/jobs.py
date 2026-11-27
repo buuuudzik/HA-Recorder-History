@@ -22,6 +22,7 @@ class JobControl:
         self.applying = applying
         self.backend = backend
         self.started = time.time()
+        self.started_monotonic = time.monotonic()
         self.cancelled = threading.Event()
         self.lock = threading.Lock()
         self.interrupt = None
@@ -96,7 +97,8 @@ class History:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS history_by_time ON history(started DESC, id DESC)")
-            if db.execute("PRAGMA user_version").fetchone()[0] < 1:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version < 1:
                 db.execute("""
                     CREATE TABLE history_entities (
                         entity TEXT NOT NULL,
@@ -110,7 +112,11 @@ class History:
                     self.index_entities(db, row["id"], split_entity_ids(scope.get("entities", "")))
                     if row["result"] is not None:
                         self.index_result(db, row["id"], json.loads(row["result"]))
-                db.execute("PRAGMA user_version = 1")
+            if version < 2:
+                columns = {row["name"] for row in db.execute("PRAGMA table_info(history)")}
+                if "stale" not in columns:
+                    db.execute("ALTER TABLE history ADD COLUMN stale INTEGER NOT NULL DEFAULT 0")
+                db.execute("PRAGMA user_version = 2")
             db.execute("""
                 UPDATE history SET status = 'interrupted', finished = ? WHERE status = 'running'
             """, (time.time(),))
@@ -149,12 +155,46 @@ class History:
 
     def end(self, job_id, status, result=None, error=None, detail=None):
         saved = None if result is None else {key: value for key, value in result.items() if key != "token"}
+        finished = time.time()
         with self.connect() as db:
             db.execute("""
                 UPDATE history SET finished = ?, status = ?, result = ?, error = ?, detail = ? WHERE id = ?
-            """, (time.time(), status, None if saved is None else json.dumps(saved), error, detail, job_id))
+            """, (finished, status, None if saved is None else json.dumps(saved), error, detail, job_id))
             if saved is not None:
                 self.index_result(db, job_id, saved)
+                self.mark_affected(db, job_id, saved)
+
+    @staticmethod
+    def bounds(entry):
+        scope = json.loads(entry["scope"])
+        if entry["operation"] == "purge" and "keep_days" in scope:
+            anchor = entry["finished"] if entry["applying"] else entry["started"]
+            return None, anchor - scope["keep_days"] * 86400
+        return scope.get("start"), scope.get("end")
+
+    def mark_affected(self, db, job_id, saved):
+        if not (saved.get("deleted", 0) > 0 or saved.get("queued")):
+            return
+        job = db.execute("SELECT * FROM history WHERE id = ?", (job_id,)).fetchone()
+        start, end = self.bounds(job)
+        earlier = db.execute("""
+            SELECT h.id, h.started, h.finished, h.operation, h.applying, h.scope
+            FROM history h
+            WHERE h.id != ? AND h.backend = ? AND h.finished <= ?
+              AND h.status IN ('completed', 'queued') AND h.stale = 0
+              AND EXISTS (
+                  SELECT 1 FROM history_entities affected
+                  JOIN history_entities previous ON previous.entity = affected.entity
+                  WHERE affected.history_id = ? AND previous.history_id = h.id
+              )
+        """, (job_id, job["backend"], job["started"], job_id)).fetchall()
+        stale = []
+        for entry in earlier:
+            previous_start, previous_end = self.bounds(entry)
+            if ((end is None or previous_start is None or previous_start < end)
+                    and (previous_end is None or start is None or start < previous_end)):
+                stale.append((entry["id"],))
+        db.executemany("UPDATE history SET stale = 1 WHERE id = ?", stale)
 
     def list(self, offset, entity=None):
         with self.connect() as db:
@@ -162,7 +202,7 @@ class History:
                            if entity is not None else "")
             params = (entity, offset) if entity is not None else (offset,)
             rows = db.execute(f"""
-                SELECT h.id, h.started, h.finished, h.operation, h.applying, h.backend, h.scope, h.status
+                SELECT h.id, h.started, h.finished, h.operation, h.applying, h.backend, h.scope, h.status, h.stale
                 FROM history h {entity_join} ORDER BY h.started DESC, h.id DESC LIMIT 51 OFFSET ?
             """, params).fetchall()
         return {"entries": [self.decode(row) for row in rows[:50]], "more": len(rows) > 50}
@@ -180,6 +220,9 @@ class History:
     def decode(row):
         data = dict(row)
         data["scope"] = json.loads(data["scope"])
+        finished = data["finished"]
+        data["duration"] = (max(0, finished - data["started"])
+                            if finished is not None and data["status"] in ("completed", "queued") else None)
         if data.get("result") is not None:
             data["result"] = json.loads(data["result"])
         return data

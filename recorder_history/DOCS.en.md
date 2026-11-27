@@ -54,3 +54,5 @@ Enter one entity to find saved operations involving it. The list includes report
 ## Purging entity history
 
 Choose **Purge entity history** and enter exactly one entity ID. Use **0** for all recorded state history or enter the number of recent days to retain. After preview and confirmation, the app submits `recorder.purge_entities` and Recorder runs it in the background against its active database. Make sure the dashboard reads that same database. The dashboard cannot cancel a submitted purge. The operation runs once, and Recorder continues collecting new data. Long-term statistics are stored separately.
+
+Completed operations show their duration. For a Recorder purge, the panel shows the submission time. Use **Prepare a new deletion** in a saved entity purge to generate a new preview with the same entity and retention period. Later cleanup flags earlier results as **Possibly outdated** when the affected entities and time ranges may overlap.

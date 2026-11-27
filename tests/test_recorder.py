@@ -241,3 +241,38 @@ class RecorderTest(unittest.TestCase):
         self.assertTrue(sent.full_url.endswith("/api/services/recorder/purge_entities"))
         self.assertEqual(json.loads(sent.data), {"entity_globs": ["group.example"], "keep_days": 0})
         self.assertEqual(sent.get_header("Authorization"), "Bearer test-token")
+
+    def test_cleanup_flags_only_overlapping_previous_operations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            history = History(Path(directory) / "history.db")
+
+            def record(job_id, operation, start, payload, result, backend="SQLite", applying=False, status="completed"):
+                job = JobControl(job_id, operation, applying, backend)
+                job.started = start
+                history.start(job, payload)
+                with patch("jobs.time.time", return_value=start + 2.5):
+                    history.end(job.id, status, result)
+
+            record("overlap", "report", 100, {"start": 5, "end": 15},
+                   {"entities": [{"entity": "sensor.a"}]})
+            record("touches", "report", 110, {"entities": "sensor.a", "end": 10}, {"entries": 4})
+            record("other-entity", "report", 120, {"entities": "sensor.b"}, {"entries": 4})
+            record("other-backend", "report", 130, {"entities": "sensor.a"}, {"entries": 4}, backend="MariaDB")
+            cleanup = {"entities": "sensor.a", "start": 10, "end": 20}
+            record("empty-cleanup", "remove", 140, cleanup, {"deleted": 0}, applying=True)
+            self.assertFalse(history.get("overlap")["stale"])
+
+            record("cleanup", "remove", 150, cleanup, {"deleted": 1}, applying=True)
+            self.assertTrue(history.get("overlap")["stale"])
+            self.assertEqual(history.get("overlap")["duration"], 2.5)
+            for job_id in ("touches", "other-entity", "other-backend", "cleanup"):
+                self.assertFalse(history.get(job_id)["stale"], job_id)
+
+            record("older", "report", 170, {"entities": "sensor.a", "start": 1}, {"entries": 1})
+            record("recent", "report", 180, {"entities": "sensor.a", "start": 86400}, {"entries": 1})
+            record("purge", "purge", 86450, {"entities": "sensor.a", "keep_days": 1},
+                   {"queued": True}, applying=True, status="queued")
+            self.assertTrue(history.get("older")["stale"])
+            self.assertFalse(history.get("recent")["stale"])
+            self.assertFalse(history.get("purge")["stale"])
+            self.assertEqual(history.get("purge")["duration"], 2.5)

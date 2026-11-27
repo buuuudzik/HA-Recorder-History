@@ -122,7 +122,15 @@ const messages = {
     "purgeQueued": "Recorder accepted the purge request. It runs in the background, and the app cannot cancel it after submission.",
     "purgeQueuedShort": "Queued in Recorder",
     "purgeAll": "All recorded history",
-    "historyKeepDays": "Days to retain ({days})"
+    "historyKeepDays": "Days to retain ({days})",
+    "durationSeconds": "{seconds} s",
+    "durationMinutes": "{minutes} min {seconds} s",
+    "historyDuration": "Duration",
+    "resultDuration": "Duration ({duration})",
+    "submissionDuration": "Submission time ({duration})",
+    "possiblyStale": "Possibly outdated",
+    "historyStaleNote": "A later cleanup may have changed this result.",
+    "repeatPurge": "Prepare a new deletion"
   },
   "pl": {
     "language": "Język",
@@ -245,6 +253,14 @@ const messages = {
     "purgeQueued": "Recorder przyjął zlecenie czyszczenia. Wykona je w tle. Po wysłaniu panel nie może go anulować.",
     "purgeQueuedShort": "Zlecono w Recorder",
     "purgeAll": "Cała zapisana historia",
-    "historyKeepDays": "Dni do zachowania ({days})"
+    "historyKeepDays": "Dni do zachowania ({days})",
+    "durationSeconds": "{seconds} s",
+    "durationMinutes": "{minutes} min {seconds} s",
+    "historyDuration": "Czas trwania",
+    "resultDuration": "Czas trwania ({duration})",
+    "submissionDuration": "Czas wysyłania ({duration})",
+    "possiblyStale": "Prawdopodobnie nieaktualne",
+    "historyStaleNote": "Późniejsze czyszczenie mogło zmienić ten wynik.",
+    "repeatPurge": "Przygotuj ponowne usunięcie"
   }
 };

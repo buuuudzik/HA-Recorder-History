@@ -56,3 +56,5 @@ Po wpisaniu jednej encji panel podpowiada zapisane operacje, które jej dotyczy�
 ## Usuwanie historii encji
 
 Wybierz **Usuń historię encji** i wpisz dokładnie jeden identyfikator. Podaj **0** dla całej zapisanej historii stanów albo liczbę ostatnich dni do zachowania. Po podglądzie i potwierdzeniu Recorder przyjmuje zlecenie przez `recorder.purge_entities` i wykonuje je w tle. Recorder używa własnej konfiguracji bazy, więc sprawdź, czy panel odczytuje tę samą bazę. Wysłanego zlecenia panel nie może przerwać. Operacja jest jednorazowa, a Recorder nadal zbiera nowe dane i przechowuje statystyki długoterminowe osobno.
+
+Po ukończeniu operacji panel pokazuje jej czas trwania. Dla czyszczenia zlecanego Recorderowi podaje czas wysłania zlecenia. W zapisanej operacji **Usuń historię encji** przycisk **Przygotuj ponowne usunięcie** tworzy nowy podgląd z tą samą encją i liczbą dni. Późniejsze czyszczenie oznacza wcześniejsze wyniki jako **Prawdopodobnie nieaktualne**, jeśli mogło objąć te same encje i zakres czasu.

@@ -158,9 +158,25 @@ function metrics(items) {
   }));
 }
 
-function render({ payload, result, cleanup, archived }) {
+function durationLabel(seconds) {
+  if (seconds < 60) return t("durationSeconds", { seconds: pct.format(seconds) });
+  const minutes = Math.floor(seconds / 60);
+  return t("durationMinutes", { minutes, seconds: Math.floor(seconds % 60) });
+}
+
+function renderDuration(id, duration, queued = false) {
+  $(id).hidden = duration == null;
+  if (duration != null) {
+    $(id).textContent = t(queued ? "submissionDuration" : "resultDuration", {
+      duration: durationLabel(duration),
+    });
+  }
+}
+
+function render({ payload, result, cleanup, archived = false }) {
   const isReport = payload.operation === "report";
   $("result-title").textContent = isReport ? t("historyReport") : t("deletePreview");
+  renderDuration("result-duration", archived ? payload.duration : result.duration);
   $("result-note").textContent = isReport
     ? t("reportNote")
     : t(payload.operation === "purge" ? "purgePreviewNote" : "previewNote");
@@ -196,6 +212,7 @@ function setBusy(value) {
   busy = value;
   for (const field of form.elements) field.disabled = value;
   $("delete").disabled = value;
+  $("repeat-purge").disabled = value;
 }
 
 function invalidate() {
@@ -210,10 +227,13 @@ form.addEventListener("input", () => {
   showOperation();
 });
 
-form.addEventListener("submit", async (event) => {
+form.addEventListener("submit", (event) => {
   event.preventDefault();
+  submitPreview(readForm());
+});
+
+async function submitPreview(payload, focusResult = false) {
   if (busy) return;
-  const payload = readForm();
   invalidate();
   if (payload.operation !== "report" && !payload.entities.trim()) {
     setStatus("entitiesRequired");
@@ -227,13 +247,14 @@ form.addEventListener("submit", async (event) => {
     view = { payload, result, cleanup };
     render(view);
     setStatus("ready");
+    if (focusResult) $("result-title").focus();
   } catch (error) {
     showError(error);
   } finally {
     setBusy(false);
     refreshHistory();
   }
-});
+}
 
 $("delete").addEventListener("click", () => {
   if (!view?.result.token || busy) return;
@@ -374,7 +395,7 @@ function renderHistory() {
   $("older-history").hidden = !historyMore;
   $("history-table").replaceChildren();
   if (history.length) {
-    table("history-table", ["historyStarted", "operation", "historyStatus", "historyActions"].map((key) => t(key)),
+    table("history-table", ["historyStarted", "operation", "historyStatus", "historyDuration", "historyActions"].map((key) => t(key)),
       history.map((entry) => {
         const actions = document.createElement("div");
         actions.className = "history-actions";
@@ -382,7 +403,11 @@ function renderHistory() {
         if (entry.status !== "running") {
           actions.append(historyButton("historyDelete", (button) => removeHistory(entry.id, button), "danger"));
         }
-        return [localDate(entry.started), operationLabel(entry), t(statusKeys[entry.status]), actions];
+        const state = document.createElement("div");
+        state.append(textElement("div", t(statusKeys[entry.status])));
+        if (entry.stale) state.append(textElement("small", t("possiblyStale")));
+        return [localDate(entry.started), operationLabel(entry), state,
+          entry.duration == null ? "—" : durationLabel(entry.duration), actions];
       }));
   }
   renderHistoryDetail();
@@ -394,6 +419,10 @@ function renderHistoryDetail() {
   if (!entry) return;
   const scope = entry.scope;
   $("history-detail-title").textContent = operationLabel(entry);
+  renderDuration("history-duration", entry.duration, entry.status === "queued");
+  $("history-stale").hidden = !entry.stale;
+  $("repeat-purge").hidden = entry.operation !== "purge" || !scope.entities
+    || !Number.isInteger(scope.keep_days) || !["completed", "queued"].includes(entry.status);
   const scopeItems = [
     t("historyEntityScope", { entities: scope.entities?.trim() || t("historyAllEntities") }),
     t("historyDateScope", { start: scope.start == null ? "—" : localDate(scope.start),
@@ -446,6 +475,8 @@ async function refreshHistory(offset = historyOffset) {
       return refreshHistory(Math.max(0, offset - 50));
     }
     history = page.entries;
+    const selectedSummary = history.find((entry) => entry.id === selectedHistory?.id);
+    if (selectedSummary) selectedHistory.stale = selectedSummary.stale;
     historyOffset = offset;
     historyMore = page.more;
     historyLoaded = true;
@@ -493,6 +524,18 @@ async function removeHistory(id, button) {
     renderHistory();
   }
 }
+
+$("repeat-purge").addEventListener("click", () => {
+  if (busy || selectedHistory?.operation !== "purge") return;
+  const { entities, keep_days } = selectedHistory.scope;
+  if (!entities || !Number.isInteger(keep_days)) return;
+  $("entities").value = entities;
+  $("operation").value = "purge";
+  $("keep-days").value = keep_days;
+  updateEntityHistory();
+  showOperation();
+  submitPreview({ operation: "purge", entities, keep_days }, true);
+});
 
 $("entities").addEventListener("input", updateEntityHistory);
 $("toggle-history-filter").addEventListener("click", () => {

@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.5.1
+
+- Show completed operation durations, repeat an entity purge from history, and flag affected older results.
+- Czas trwania operacji, ponowne usuwanie historii encji z zapisu i oznaczanie starszych wyników, których mogło dotyczyć czyszczenie.
+
 ## 0.5.0
 
 - Purge one entity’s state history or retain the last N days using Home Assistant Recorder.

@@ -71,7 +71,8 @@
     </section>
     <p id="status" role="status" aria-live="polite"></p>
     <section id="result" aria-labelledby="result-title" hidden>
-      <h2 id="result-title" data-i18n="result">Result</h2>
+      <h2 id="result-title" tabindex="-1" data-i18n="result">Result</h2>
+      <p id="result-duration" class="hint" hidden></p>
       <div class="metrics" id="metrics"></div>
       <p class="hint" id="result-note"></p>
       <div id="table" class="table-scroll"></div>
@@ -99,6 +100,9 @@
         <h3 id="history-detail-title" tabindex="-1"></h3>
         <p id="history-scope"></p>
         <p id="history-outcome"></p>
+        <p id="history-duration" class="hint" hidden></p>
+        <p id="history-stale" class="hint" data-i18n="historyStaleNote" hidden>A later cleanup may have changed this result.</p>
+        <button id="repeat-purge" type="button" data-i18n="repeatPurge" hidden>Prepare a new deletion</button>
       </div>
     </section>
     <dialog id="confirm">

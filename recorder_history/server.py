@@ -64,6 +64,7 @@ class Server(ThreadingHTTPServer):
         try:
             job.check()
             result = run(self.backend, payload, self.secret, self.cleanup, job)
+            result["duration"] = time.monotonic() - job.started_monotonic
             if result.get("queued"):
                 status = "queued"
             return result
