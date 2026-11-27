@@ -28,6 +28,7 @@ class JobControl:
         self.interrupt = None
         self.cancellable = True
         self.stage = "starting"
+        self.progress = None
 
     def check(self):
         if self.cancelled.is_set():
@@ -77,10 +78,12 @@ class JobControl:
         self.check()
 
     def snapshot(self):
+        progress = self.progress
         return {"id": self.id, "operation": self.operation, "applying": self.applying,
                 "backend": self.backend, "started": self.started, "stage": self.stage,
                 "cancellable": self.cancellable and not self.cancelled.is_set(),
-                "cancelling": self.cancelled.is_set()}
+                "cancelling": self.cancelled.is_set(),
+                "progress": dict(zip(("done", "total", "entity"), progress)) if progress else None}
 
 
 class History:
@@ -139,6 +142,8 @@ class History:
     def start(self, job, payload):
         scope = {key: payload[key] for key in ("entities", "delta", "state")
                  if isinstance(payload.get(key), str)}
+        if job.operation == "inventory" and isinstance(payload.get("mode"), str):
+            scope["mode"] = payload["mode"]
         days = payload.get("keep_days")
         if type(days) is int and 0 <= days <= 365000:
             scope["keep_days"] = days

@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.0
+
+- Compact dashboard and a persistent entity inventory with sequential scans, discovery, progress, and per-entity refresh.
+- Zwięzły panel i trwały wykaz encji z analizą po kolei, wyszukiwaniem nowych encji, postępem i odświeżaniem pojedynczych pozycji.
+
 ## 0.5.3
 
 - Expand entity patterns such as `sensor.ble_rssi_*` into matching Recorder entity IDs.

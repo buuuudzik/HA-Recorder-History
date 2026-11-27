@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from database import DatabaseError, RequestError, from_options
+from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from recorder import ENTITY_ID, OPERATIONS, expand_entities, run
 
@@ -25,6 +26,7 @@ INGRESS_IP = "172.30.32.2"
 class Server(ThreadingHTTPServer):
     def __init__(self, address, backend, cleanup, history_path, ingress_ip=INGRESS_IP):
         self.history = History(history_path)
+        self.inventory = Inventory(self.history, backend)
         super().__init__(address, Handler)
         self.backend = backend
         self.cleanup = cleanup
@@ -40,7 +42,7 @@ class Server(ThreadingHTTPServer):
 
     def submit(self, payload):
         operation = payload.get("operation")
-        if operation not in OPERATIONS:
+        if operation not in (*OPERATIONS, "inventory"):
             raise RequestError("invalidOperation")
         with self.lock:
             now = time.monotonic()
@@ -63,7 +65,10 @@ class Server(ThreadingHTTPServer):
         status, result, error, detail = "completed", None, None, None
         try:
             job.check()
-            result = run(self.backend, payload, self.secret, self.cleanup, job)
+            if job.operation == "inventory":
+                result = self.inventory.run(payload, job)
+            else:
+                result = run(self.backend, payload, self.secret, self.cleanup, job)
             result["duration"] = time.monotonic() - job.started_monotonic
             if result.get("queued"):
                 status = "queued"
@@ -129,12 +134,31 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/active":
             job = self.server.get_active()
             self.send_json(200, {"active": job.snapshot() if job else None})
+        elif path == "/api/inventory":
+            self.inventory_result(url.query)
         elif path == "/api/history" or path.startswith("/api/history/"):
             self.history_result(path, url.query)
         elif path.startswith("/api/jobs/"):
             self.job_result(path.removeprefix("/api/jobs/"))
         else:
             self.send_json(404, {"error": "notFound"})
+
+    def inventory_result(self, query):
+        params = parse_qs(query)
+        offset = params.get("offset", ["0"])[0]
+        search = params.get("search", [""])[0]
+        order = params.get("order", ["entity"])[0]
+        if (not offset.isascii() or not offset.isdecimal() or len(offset) > 9
+                or len(search) > 255 or order not in ("entity", "entries", "size")):
+            self.send_json(400, {"error": "invalidData"})
+            return
+        try:
+            self.send_json(200, self.server.inventory.list(
+                search, params.get("pending") == ["1"], int(offset), order
+            ))
+        except sqlite3.Error:
+            logging.exception("Could not read entity inventory")
+            self.send_json(503, {"error": "historyError"})
 
     def history_result(self, path, query):
         try:

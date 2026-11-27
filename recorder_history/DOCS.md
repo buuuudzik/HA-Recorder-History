@@ -62,3 +62,11 @@ Po wpisaniu jednej encji panel podpowiada zapisane operacje, które jej dotyczy�
 Wybierz **Usuń historię encji** i wpisz dokładnie jeden identyfikator. Podaj **0** dla całej zapisanej historii stanów albo liczbę ostatnich dni do zachowania. Po podglądzie i potwierdzeniu Recorder przyjmuje zlecenie przez `recorder.purge_entities` i wykonuje je w tle. Recorder używa własnej konfiguracji bazy, więc sprawdź, czy panel odczytuje tę samą bazę. Wysłanego zlecenia panel nie może przerwać. Operacja jest jednorazowa, a Recorder nadal zbiera nowe dane i przechowuje statystyki długoterminowe osobno.
 
 Po ukończeniu operacji panel pokazuje jej czas trwania. Dla czyszczenia zlecanego Recorderowi podaje czas wysłania zlecenia. W zapisanej operacji **Usuń historię encji** przycisk **Przygotuj ponowne usunięcie** tworzy nowy podgląd z tą samą encją i liczbą dni. Późniejsze czyszczenie oznacza wcześniejsze wyniki jako **Prawdopodobnie nieaktualne**, jeśli mogło objąć te same encje i zakres czasu.
+
+## Wykaz encji
+
+- **Przeanalizuj całą historię** (⟳) zapisuje pomiar każdej encji po kolei. W trakcie widać postęp i aktualną encję. Jeśli przerwiesz zadanie, gotowe pomiary zostaną w wykazie.
+- **Znajdź nowe encje** (⌕) dodaje pozycje wykryte w Recorderze bez skanowania ich historii. **Przeanalizuj encje bez pomiaru** (▶) uzupełnia brakujące wyniki.
+- Wykaz można przeszukać, posortować po liczbie wpisów lub rozmiarze i ograniczyć do encji bez pomiaru. Ikona ⟳ przy encji odświeża jej pomiar, a ↗ wpisuje ją w formularzu, skąd można uruchomić szczegółowy raport lub analizę.
+
+Pomiar zawiera liczbę wpisów, rozmiar logiczny, rozmiar z uwzględnieniem współdzielonych atrybutów i datę pomiaru. Wykaz przechowuje ostatni zakończony pomiar każdej encji i pozostaje dostępny po restarcie. Dane dotyczą całej dostępnej historii z chwili pomiaru.

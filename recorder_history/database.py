@@ -32,8 +32,11 @@ class SQLite:
         stat = self.path.stat()
         return self.name, stat.st_dev, stat.st_ino
 
+    def catalog_key(self):
+        return self.name, str(self.path)
+
     @contextmanager
-    def transaction(self, write, control=None):
+    def transaction(self, write, control=None, finalize=True):
         mode = "rw" if write else "ro"
         try:
             with closing(sqlite3.connect(f"{self.path.as_uri()}?mode={mode}", uri=True, timeout=5)) as db:
@@ -51,7 +54,10 @@ class SQLite:
                                 raise RequestError("unsupportedSchema")
                         yield SQLiteSession(db)
                         if control:
-                            control.finish()
+                            if finalize:
+                                control.finish()
+                            else:
+                                control.check()
                         db.commit()
                     except BaseException:
                         db.set_progress_handler(None, 0)
@@ -90,6 +96,8 @@ class MariaDB:
     def identity(self):
         return self.name, self.host, self.port, self.database
 
+    catalog_key = identity
+
     def connect(self, timeout=120):
         import pymysql
 
@@ -112,7 +120,7 @@ class MariaDB:
                 raise
 
     @contextmanager
-    def transaction(self, write, control=None):
+    def transaction(self, write, control=None, finalize=True):
         import pymysql
 
         try:
@@ -130,7 +138,10 @@ class MariaDB:
                         session.validate(self.database)
                         yield session
                         if control:
-                            control.finish()
+                            if finalize:
+                                control.finish()
+                            else:
+                                control.check()
                         connection.commit()
                     except BaseException:
                         if connection.open and not (control and control.cancelled.is_set()):

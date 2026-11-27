@@ -41,6 +41,9 @@ function applyLanguage(selected) {
   for (const element of document.querySelectorAll("[data-i18n]")) {
     element.textContent = t(element.dataset.i18n);
   }
+  for (const button of document.querySelectorAll("[data-tooltip]")) labelIcon(button, t(button.dataset.tooltip));
+  for (const field of document.querySelectorAll("[data-placeholder]")) field.placeholder = t(field.dataset.placeholder);
+  renderInventory();
   $("time-info").textContent = t("timeHint", { timezone });
   showOperation();
   if (view) render(view);
@@ -224,8 +227,9 @@ function table(id, labels, rows) {
   const body = node.createTBody();
   for (const values of rows) {
     const row = body.insertRow();
-    for (const value of values) {
+    for (const [index, value] of values.entries()) {
       const cell = row.insertCell();
+      cell.dataset.label = labels[index];
       if (value instanceof Node) cell.append(value);
       else cell.textContent = value;
     }
@@ -287,7 +291,7 @@ function render({ payload, result, cleanup, archived = false }) {
   }
   $("cleanup").hidden = isReport || archived;
   if (archived) $("history-detail").after($("result"));
-  else $("history-section").before($("result"));
+  else $("inventory-section").before($("result"));
   $("result").hidden = false;
 }
 
@@ -297,11 +301,12 @@ function setBusy(value) {
   $("delete").disabled = value;
   $("repeat-purge").disabled = value;
   $("expand-entities").disabled = value || !/[*?]/.test($("entities").value);
+  updateInventoryControls();
 }
 
 function invalidate() {
   view = undefined;
-  $("history-section").before($("result"));
+  $("inventory-section").before($("result"));
   $("result").hidden = true;
   setStatus();
 }
@@ -388,7 +393,7 @@ $("language").addEventListener("change", (event) => {
   }
 });
 
-const operationKeys = { report: "sizeReport", simplify: "simplify", remove: "removeState", purge: "purgeEntity" };
+const operationKeys = { report: "sizeReport", simplify: "simplify", remove: "removeState", purge: "purgeEntity", inventory: "inventoryTitle" };
 const statusKeys = { running: "historyRunning", completed: "historyCompleted", failed: "historyFailed",
   queued: "purgeQueuedShort", cancelled: "jobCancelled", interrupted: "historyInterrupted" };
 let active;
@@ -407,6 +412,7 @@ let refreshingActive = false;
 let cancelling = false;
 
 function operationLabel(entry) {
+  if (entry.operation === "inventory" && entry.scope?.mode) return t(inventoryModeKeys[entry.scope.mode]);
   return entry.applying ? t("applyOperation", { operation: t(operationKeys[entry.operation]) })
     : t(operationKeys[entry.operation]);
 }
@@ -419,6 +425,8 @@ function renderActive() {
   $("active-section").hidden = !active && !activeError;
   $("active-error").textContent = activeError ? t(activeError) : "";
   $("cancel-job").hidden = !active;
+  renderInventoryProgress();
+  updateInventoryControls();
   if (!active) {
     $("active-description").textContent = "";
     $("active-time").textContent = "";
@@ -438,9 +446,13 @@ async function refreshActive() {
   if (refreshingActive) return;
   refreshingActive = true;
   try {
-    const previous = active?.id;
+    const previous = active;
     ({ active } = await jsonResponse(await fetch("./api/active")));
-    if (previous !== active?.id) refreshHistory();
+    if (previous?.id !== active?.id) refreshHistory();
+    if ((previous?.operation === "inventory" || active?.operation === "inventory")
+        && (previous?.id !== active?.id || previous?.progress?.done !== active?.progress?.done)) {
+      refreshInventory();
+    }
   } catch {
     // Poll again after a transient disconnect.
   } finally {
@@ -449,7 +461,7 @@ async function refreshActive() {
   }
 }
 
-$("cancel-job").addEventListener("click", async () => {
+async function cancelActive() {
   if (!active?.cancellable || cancelling) return;
   cancelling = true;
   activeError = undefined;
@@ -462,16 +474,25 @@ $("cancel-job").addEventListener("click", async () => {
     cancelling = false;
     await refreshActive();
   }
-});
+}
+
+$("cancel-job").addEventListener("click", cancelActive);
+$("inventory-cancel").addEventListener("click", cancelActive);
 
 function changeJob(url, method) {
   return fetch(url, { method, headers: { "X-Recorder-Request": "1" } }).then(jsonResponse);
 }
 
-function historyButton(key, action, className) {
-  const button = textElement("button", t(key));
+function labelIcon(button, label) {
+  button.title = label;
+  button.setAttribute("aria-label", label);
+}
+
+function iconButton(symbol, key, action, danger = false) {
+  const button = textElement("button", symbol);
   button.type = "button";
-  if (className) button.className = className;
+  button.className = danger ? "icon-button danger" : "icon-button";
+  labelIcon(button, t(key));
   button.addEventListener("click", () => action(button));
   return button;
 }
@@ -493,9 +514,9 @@ function renderHistory() {
       history.map((entry) => {
         const actions = document.createElement("div");
         actions.className = "history-actions";
-        actions.append(historyButton("historyOpen", () => openHistory(entry.id)));
+        actions.append(iconButton("↗", "historyOpen", () => openHistory(entry.id)));
         if (entry.status !== "running") {
-          actions.append(historyButton("historyDelete", (button) => removeHistory(entry.id, button), "danger"));
+          actions.append(iconButton("×", "historyDelete", (button) => removeHistory(entry.id, button), true));
         }
         const state = document.createElement("div");
         state.append(textElement("div", t(statusKeys[entry.status])));
@@ -527,9 +548,10 @@ function renderHistoryDetail() {
   if (entry.operation === "purge") {
     scopeItems.splice(1, 1, t(scope.keep_days === 0 ? "purgeAll" : "historyKeepDays", { days: scope.keep_days ?? "—" }));
   }
-  $("history-scope").textContent = scopeItems.join(" · ");
+  $("history-scope").textContent = (entry.operation === "inventory" ? scopeItems.slice(0, 1) : scopeItems).join(" · ");
   $("history-outcome").textContent = entry.error ? t(entry.error, { detail: entry.detail })
-    : entry.result?.queued ? t("purgeQueued")
+    : entry.operation === "inventory" && entry.result ? t("inventoryFinished", entry.result)
+      : entry.result?.queued ? t("purgeQueued")
       : entry.applying && entry.result ? t("deleted", { count: entry.result.deleted })
       : t(statusKeys[entry.status]);
 }
@@ -592,7 +614,7 @@ async function openHistory(id) {
     historyError = undefined;
     if (!busy) {
       setStatus();
-      view = entry.result && !entry.applying ? { payload: entry, result: entry.result, archived: true } : undefined;
+      view = entry.result && !entry.applying && entry.operation !== "inventory" ? { payload: entry, result: entry.result, archived: true } : undefined;
       if (view) render(view);
       else $("result").hidden = true;
     }
@@ -643,7 +665,138 @@ $("refresh-history").addEventListener("click", () => refreshHistory());
 $("newer-history").addEventListener("click", () => refreshHistory(Math.max(0, historyOffset - 50)));
 $("older-history").addEventListener("click", () => refreshHistory(historyOffset + 50));
 
+const inventoryModeKeys = { all: "inventoryScanAll", discover: "inventoryDiscover",
+  missing: "inventoryScanMissing", single: "inventoryScanOne" };
+const inventoryPageSize = 30;
+let inventory;
+let inventoryOffset = 0;
+let inventoryRequest = 0;
+let inventoryError;
+let inventoryLoadError;
+let inventorySummary;
+let inventorySearchTimer;
+
+function updateInventoryControls() {
+  const disabled = busy || Boolean(active);
+  for (const id of ["discover-entities", "scan-missing", "scan-all"]) $(id).disabled = disabled;
+  for (const button of $("inventory-table").querySelectorAll("[data-scan-entity]")) button.disabled = disabled;
+}
+
+function renderInventoryProgress() {
+  const job = active?.operation === "inventory" ? active : undefined;
+  $("inventory-progress").hidden = !job;
+  if (!job) return;
+  const { progress } = job;
+  $("inventory-progress-label").textContent = job.cancelling ? t("jobCancelling")
+    : progress ? t("inventoryProgress", { ...progress, entity: progress.entity ?? "—" }) : t(job.stage);
+  $("inventory-cancel").disabled = !job.cancellable || cancelling;
+  const bar = $("inventory-progress-bar");
+  if (progress) {
+    bar.max = progress.total;
+    bar.value = progress.done;
+  } else bar.removeAttribute("value");
+}
+
+function renderInventory() {
+  $("inventory-status").textContent = inventoryError ? t(inventoryError.key, inventoryError.values)
+    : inventoryLoadError ? t(inventoryLoadError.key, inventoryLoadError.values)
+      : inventorySummary ? t("inventoryFinished", inventorySummary)
+      : !inventory ? t("historyLoading")
+        : inventory.total ? t("inventoryTotals", inventory) : t("inventoryEmpty");
+  $("inventory-previous").hidden = inventoryOffset === 0;
+  $("inventory-next").hidden = !inventory?.more;
+  $("inventory-table").replaceChildren();
+  if (inventory?.entities.length) {
+    table("inventory-table", ["entity", "entries", "logicalSize", "sharedSize", "inventoryMeasured", "historyActions"]
+      .map((key) => t(key)), inventory.entities.map((row) => {
+      const actions = document.createElement("div");
+      actions.className = "history-actions";
+      const scan = iconButton("⟳", "inventoryScanOne", () => scanInventory("single", row.entity));
+      scan.dataset.scanEntity = "";
+      actions.append(iconButton("↗", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan);
+      return [entityCell(row.entity), row.entries == null ? "—" : num.format(row.entries),
+        row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
+        row.measured == null ? t("inventoryPending") : localDate(row.measured), actions];
+    }));
+  } else if (inventory?.total && !inventoryError && !inventoryLoadError && !inventorySummary) {
+    $("inventory-status").textContent = t("inventoryNoResults");
+  }
+  renderInventoryProgress();
+  updateInventoryControls();
+}
+
+async function refreshInventory(offset = inventoryOffset) {
+  const request = ++inventoryRequest;
+  const params = new URLSearchParams({ search: $("inventory-search").value.trim(), offset,
+    order: $("inventory-order").value || "entity", pending: $("only-missing").checked ? "1" : "0" });
+  try {
+    const page = await jsonResponse(await fetch(`./api/inventory?${params}`));
+    if (request !== inventoryRequest) return;
+    if (!page.entities.length && offset) return refreshInventory(Math.max(0, offset - inventoryPageSize));
+    inventory = page;
+    inventoryOffset = offset;
+    inventoryLoadError = undefined;
+  } catch (error) {
+    if (request !== inventoryRequest) return;
+    inventoryLoadError = { key: error.message, values: { detail: error.cause } };
+  }
+  renderInventory();
+}
+
+async function scanInventory(mode, entity) {
+  if (busy || active) return;
+  inventoryError = undefined;
+  inventorySummary = undefined;
+  setBusy(true);
+  try {
+    inventorySummary = await run({ operation: "inventory", mode, entities: entity });
+    if (mode === "discover" && inventorySummary.discovered) {
+      $("only-missing").checked = true;
+      $("inventory-search").value = "";
+      inventoryOffset = 0;
+    } else if ((mode === "all" || mode === "missing") && inventorySummary.scanned) {
+      $("only-missing").checked = false;
+      inventoryOffset = 0;
+    }
+  } catch (error) {
+    inventoryError = { key: error.message, values: { detail: error.cause } };
+  } finally {
+    setBusy(false);
+    refreshInventory();
+    refreshActive();
+    refreshHistory();
+  }
+}
+
+function useInventoryEntity(entity) {
+  if (busy) return;
+  $("entities").value = entity;
+  invalidate();
+  showOperation();
+  updateEntityHistory();
+  $("entities").focus();
+}
+
+function inventoryFilterChanged() {
+  inventoryRequest++;
+  inventoryOffset = 0;
+  inventorySummary = undefined;
+  inventoryError = undefined;
+  clearTimeout(inventorySearchTimer);
+  inventorySearchTimer = setTimeout(() => refreshInventory(0), 180);
+}
+
+$("discover-entities").addEventListener("click", () => scanInventory("discover"));
+$("scan-missing").addEventListener("click", () => scanInventory("missing"));
+$("scan-all").addEventListener("click", () => scanInventory("all"));
+$("inventory-search").addEventListener("input", inventoryFilterChanged);
+$("inventory-order").addEventListener("change", inventoryFilterChanged);
+$("only-missing").addEventListener("change", inventoryFilterChanged);
+$("inventory-previous").addEventListener("click", () => refreshInventory(Math.max(0, inventoryOffset - inventoryPageSize)));
+$("inventory-next").addEventListener("click", () => refreshInventory(inventoryOffset + inventoryPageSize));
+
 applyLanguage(savedLanguage());
+refreshInventory();
 updateEntityHistory();
 if (!enteredEntity) refreshHistory();
 refreshActive();

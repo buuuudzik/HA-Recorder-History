@@ -60,3 +60,11 @@ Enter one entity to find saved operations involving it. The list includes report
 Choose **Purge entity history** and enter exactly one entity ID. Use **0** for all recorded state history or enter the number of recent days to retain. After preview and confirmation, the app submits `recorder.purge_entities` and Recorder runs it in the background against its active database. Make sure the dashboard reads that same database. The dashboard cannot cancel a submitted purge. The operation runs once, and Recorder continues collecting new data. Long-term statistics are stored separately.
 
 Completed operations show their duration. For a Recorder purge, the panel shows the submission time. Use **Prepare a new deletion** in a saved entity purge to generate a new preview with the same entity and retention period. Later cleanup flags earlier results as **Possibly outdated** when the affected entities and time ranges may overlap.
+
+## Entity inventory
+
+- **Analyze full history** (⟳) scans and saves one entity at a time. The dashboard shows progress and the current entity. Completed measurements remain available after cancellation.
+- **Find new entities** (⌕) adds newly discovered entities without scanning their history. **Analyze unmeasured entities** (▶) fills in the missing measurements.
+- Search by entity ID, sort by entry count or size, or show only entities without measurements. On a row, ⟳ refreshes one entity and ↗ opens it in the report form for further analysis.
+
+Each saved measurement shows entry count, logical size, size with shared attributes, and measurement time. The last completed measurement for each entity survives app restarts and reflects its full history at the time of measurement.

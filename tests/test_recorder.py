@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from database import MariaDB, RequestError, SQLite
 from ha_recorder import queue_purge
+from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from recorder import expand_entities, run
 
@@ -88,6 +89,42 @@ class RecorderTest(unittest.TestCase):
             self.assertEqual(rows[4]["state"], "Unavailable")
             self.assertIsNone(rows[4]["old_state_id"])
             self.assertEqual(rows[6]["state"], "unavailable")
+
+    def verify_inventory(self, backend):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "inventory.db"
+            inventory = Inventory(History(path), backend)
+
+            def start(mode, entity=None):
+                job = JobControl("inventory-test", "inventory", False, backend.name)
+                return inventory.run({"mode": mode, "entities": entity}, job)
+
+            self.assertEqual(start("discover"), {"scanned": 0, "discovered": 2})
+            self.assertEqual(inventory.list("", True, 0, "entity")["pending"], 2)
+            self.assertEqual(inventory.list("sensor.test", True, 0, "entity")["entities"][0]["measured"], None)
+
+            job = JobControl("cancel-inventory", "inventory", False, backend.name)
+            measure = inventory.measure
+
+            def stop_after_first(entity, control):
+                measure(entity, control)
+                control.cancel()
+
+            with patch.object(inventory, "measure", stop_after_first), self.assertRaises(JobCancelled):
+                inventory.run({"mode": "all"}, job)
+            self.assertEqual(job.snapshot()["progress"]["done"], 1)
+            self.assertEqual(inventory.list("", True, 0, "entity")["pending"], 1)
+
+            inventory = Inventory(History(path), backend)
+            self.assertEqual(start("missing"), {"scanned": 1, "discovered": 0})
+            page = inventory.list("", False, 0, "entries")
+            self.assertEqual([row["entries"] for row in page["entities"]], [9, 1])
+            self.assertLess(page["entities"][0]["stored_bytes"], page["entities"][0]["logical_bytes"])
+            self.assertEqual(page["pending"], 0)
+            self.assertEqual(start("single", "sensor.test"), {"scanned": 1, "discovered": 0})
+            with patch("inventory.PAGE_SIZE", 1):
+                self.assertTrue(inventory.list("", False, 0, "size")["more"])
+                self.assertEqual(inventory.list("", False, 1, "size")["entities"][0]["entity"], "sensor.other")
 
     def verify_expand(self, backend):
         with backend.transaction(write=True) as db:
@@ -169,6 +206,7 @@ class RecorderTest(unittest.TestCase):
                 WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 1000000000)
                 SELECT SUM(x) FROM n
             """)
+            self.verify_inventory(backend)
             self.verify_expand(backend)
             self.verify_purge(backend)
             self.verify_backend(backend)
@@ -193,6 +231,7 @@ class RecorderTest(unittest.TestCase):
             connection.commit()
         backend = MariaDB(options)
         self.verify_cancel(backend, "SELECT SLEEP(30)")
+        self.verify_inventory(backend)
         self.verify_expand(backend)
         self.verify_purge(backend)
         self.verify_backend(backend)
