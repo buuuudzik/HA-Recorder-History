@@ -5,11 +5,11 @@ import hmac
 import json
 import logging
 import re
-import struct
 import time
 from collections import deque
 from contextlib import nullcontext
 from decimal import Decimal, InvalidOperation, localcontext
+from itertools import islice
 from tempfile import SpooledTemporaryFile
 
 from database import RequestError
@@ -203,6 +203,15 @@ def equivalent(row, anchor, delta):
         return abs(current - previous) <= delta
 
 
+def scan_row_data(entity, row):
+    return json.dumps([entity, row["id"], row["ts"], row["state"], row["attrs"]],
+                      separators=(",", ":")).encode()
+
+
+def row_fingerprint(entity, row):
+    return hashlib.sha256(scan_row_data(entity, row)).hexdigest()
+
+
 def scan(db, operation, data, conditions, params, entities, secret, backend, candidates, control):
     delta, target = None, None
     if operation == "simplify":
@@ -268,9 +277,13 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
                     count += 1
                     estimated += row["bytes"]
                     if candidates is not None:
-                        candidates.write(struct.pack(">Q", row["id"]))
-                    digest.update(json.dumps([entity, row["id"], row["ts"], row["state"],
-                                              row["attrs"]], separators=(",", ":")).encode())
+                        witnesses = []
+                        if backend.name == "MariaDB":
+                            witnesses = [(state_id, None) for state_id in protected]
+                            relevant = (row, anchor, following) if operation == "simplify" else (row,)
+                            witnesses.extend((item["id"], row_fingerprint(entity, item)) for item in relevant)
+                        candidates.write(json.dumps([row["id"], witnesses]).encode() + b"\n")
+                    digest.update(scan_row_data(entity, row))
                 else:
                     anchor = row
                 if candidates is None:
@@ -322,10 +335,33 @@ def delete_candidates(db, candidates, control):
     candidates.seek(0)
     deleted = 0
     next_log = 10_000
-    while batch := candidates.read(8 * DELETE_BATCH_SIZE):
+    while batch := list(islice(candidates, DELETE_BATCH_SIZE)):
         if control:
             control.check()
-        ids = [row[0] for row in struct.iter_unpack(">Q", batch)]
+        ids = []
+        witnesses = {}
+        for record in batch:
+            state_id, expected = json.loads(record)
+            ids.append(state_id)
+            for witness_id, fingerprint in expected:
+                if fingerprint is not None or witness_id not in witnesses:
+                    witnesses[witness_id] = fingerprint
+        if witnesses:
+            # MariaDB validates the snapshot against current rows before taking any writes.
+            marks = ",".join("?" for _ in witnesses)
+            rows, _ = db.execute(f"""
+                SELECT STRAIGHT_JOIN s.state_id AS id, m.entity_id AS entity, s.state, s.last_updated_ts AS ts,
+                       COALESCE(a.shared_attrs, s.attributes, '{{}}') AS attrs
+                {FROM_STATES}
+                WHERE s.state_id IN ({marks})
+                FOR UPDATE
+            """, tuple(witnesses))
+            if len(rows) != len(witnesses) or any(
+                witnesses[row["id"]] is not None
+                and row_fingerprint(row["entity"], row) != witnesses[row["id"]]
+                for row in rows
+            ):
+                raise RequestError("stalePreview")
         placeholders = ",".join("?" for _ in ids)
         db.execute(f"UPDATE states SET old_state_id = NULL WHERE old_state_id IN ({placeholders})", ids)
         _, count = db.execute(f"DELETE FROM states WHERE state_id IN ({placeholders})", ids)

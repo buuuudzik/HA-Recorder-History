@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.8.8
+
+- Scan MariaDB cleanup candidates using a consistent snapshot and validate candidate rows and their context with targeted locks before deletion.
+
 ## 0.8.7
 
 - Show the duplicate preview during analysis once it contains a duplicate and at least ten entries.

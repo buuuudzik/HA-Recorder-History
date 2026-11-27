@@ -17,7 +17,7 @@ from ha_recorder import queue_purge, queue_repack
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import RESERVE_BYTES, Repack, sensor_free_bytes
-from recorder import expand_entities, measure_entity, report, run
+from recorder import delete_candidates, expand_entities, measure_entity, report, run
 
 DDL = (
     "CREATE TABLE states_meta (metadata_id INTEGER PRIMARY KEY, entity_id VARCHAR(255) NOT NULL UNIQUE)",
@@ -76,6 +76,19 @@ class RecorderTest(unittest.TestCase):
         self.assertEqual([row["ts"] for row in preview["sample"] if row["candidate"]], [2, 6])
         with self.assertRaises(RequestError):
             query("simplify", cleanup=False, token=preview["token"], **simplify)
+        if backend.name == "MariaDB":
+            def change_anchor_after_scan(db, candidates, control):
+                with backend.transaction(write=True) as other:
+                    other.execute("UPDATE states SET state='changed' WHERE state_id=1")
+                return delete_candidates(db, candidates, control)
+
+            with patch("recorder.delete_candidates", change_anchor_after_scan), self.assertRaisesRegex(
+                RequestError, "stalePreview"
+            ):
+                query("simplify", token=preview["token"], **simplify)
+            self.assertEqual(query("report")["entries"], 10)
+            with backend.transaction(write=True) as db:
+                db.execute("UPDATE states SET state='10' WHERE state_id=1")
         with backend.transaction(write=True) as db:
             db.execute("UPDATE states SET state='11' WHERE state_id=2")
         with self.assertRaises(RequestError):

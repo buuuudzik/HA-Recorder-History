@@ -77,6 +77,8 @@ let busy = false;
 function t(key, values = {}) {
   if (key === "databaseError" && /^MariaDB: (2006|2013|2055)$/.test(values.detail)) {
     key = "databaseConnectionLost";
+  } else if (key === "databaseError" && values.detail === "MariaDB: 1206") {
+    key = "databaseLockLimit";
   }
   const translations = messages[language];
   const template = Object.hasOwn(translations, key) ? translations[key] : translations.connectionError;

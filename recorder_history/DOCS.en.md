@@ -45,7 +45,7 @@ The dashboard uses the first supported language in your browser preferences and 
 
 Simplification and state removal previews show up to 100 consecutive entries around the first match, when one exists. The **Decision** column marks which entries will be kept or deleted.
 
-After confirmation, the app recomputes the candidates in a database transaction. If the candidate set changes, generate a new preview. Cleanup clears references to deleted Recorder rows and can affect the activity log. Long-term statistics are stored separately. Recorder manages orphaned shared attributes. The database can reuse freed space and its file size may stay the same.
+After confirmation, the app recomputes the candidates in a database transaction. On MariaDB the scan uses a consistent snapshot, then locks and checks the candidates and relevant context rows before deletion. Cleanup commits in one transaction. If MariaDB still reports error 1206, narrow the time range and generate a new preview. If the candidate set changes, generate a new preview. Cleanup clears references to deleted Recorder rows and can affect the activity log. Long-term statistics are stored separately. Recorder manages orphaned shared attributes. The database can reuse freed space and its file size may stay the same.
 
 Rechecking and deleting a large range can delay Recorder writes. Begin with one entity and a short range when working with a large database.
 

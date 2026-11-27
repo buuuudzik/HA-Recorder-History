@@ -137,9 +137,8 @@ class MariaDB:
                     session = MariaSession(connection)
                     try:
                         session.execute("SET SESSION innodb_lock_wait_timeout = 5")
-                        session.execute("SET TRANSACTION ISOLATION LEVEL " +
-                                        ("SERIALIZABLE" if write else "REPEATABLE READ"))
-                        session.execute("START TRANSACTION" if write else
+                        session.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                        session.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT" if write else
                                         "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
                         session.validate(self.database)
                         yield session
@@ -157,6 +156,8 @@ class MariaDB:
             if control:
                 control.check()
             code = error.args[0] if error.args and isinstance(error.args[0], int) else "connection"
+            if write and code == 1020:
+                raise RequestError("stalePreview") from None
             error_type = DatabaseConnectionLost if code in (2006, 2013, 2055) else DatabaseError
             raise error_type(f"MariaDB: {code}") from None
 
