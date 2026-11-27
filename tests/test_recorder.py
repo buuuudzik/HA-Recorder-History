@@ -12,7 +12,7 @@ from unittest.mock import patch
 from database import MariaDB, RequestError, SQLite
 from ha_recorder import queue_purge
 from jobs import History, JobCancelled, JobControl
-from recorder import run
+from recorder import expand_entities, run
 
 DDL = (
     "CREATE TABLE states_meta (metadata_id INTEGER PRIMARY KEY, entity_id VARCHAR(255) NOT NULL UNIQUE)",
@@ -89,6 +89,21 @@ class RecorderTest(unittest.TestCase):
             self.assertIsNone(rows[4]["old_state_id"])
             self.assertEqual(rows[6]["state"], "unavailable")
 
+    def verify_expand(self, backend):
+        with backend.transaction(write=True) as db:
+            db.execute("""
+                INSERT INTO states_meta VALUES (3, 'sensor.ble_rssi_a'), (4, 'sensor.ble_rssi_ab'),
+                    (5, 'sensor.blexrssi_a'), (6, 'sensor.ble_rssixa')
+            """)
+        self.assertEqual(expand_entities(backend, "sensor.ble_rssi_*, sensor.test\nsensor.ble_rssi_?"),
+                         ["sensor.ble_rssi_a", "sensor.ble_rssi_ab", "sensor.test"])
+        self.assertEqual(expand_entities(backend, "sensor.ble_rssi_?"), ["sensor.ble_rssi_a"])
+        for value in ("sensor.none_*", "sensor.test", "sensor.%*", "sensor.ble_rssi_*,"):
+            with self.assertRaises(RequestError):
+                expand_entities(backend, value)
+        with patch("recorder.MAX_ENTITIES", 1), self.assertRaisesRegex(RequestError, "tooManyExpandedEntities"):
+            expand_entities(backend, "sensor.ble_rssi_*")
+
     def verify_purge(self, backend):
         selected = {"operation": "purge", "entities": "sensor.test"}
         with patch("recorder.time.time", return_value=86406), patch("recorder.queue_purge") as queue:
@@ -154,6 +169,7 @@ class RecorderTest(unittest.TestCase):
                 WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 1000000000)
                 SELECT SUM(x) FROM n
             """)
+            self.verify_expand(backend)
             self.verify_purge(backend)
             self.verify_backend(backend)
 
@@ -177,6 +193,7 @@ class RecorderTest(unittest.TestCase):
             connection.commit()
         backend = MariaDB(options)
         self.verify_cancel(backend, "SELECT SLEEP(30)")
+        self.verify_expand(backend)
         self.verify_purge(backend)
         self.verify_backend(backend)
 

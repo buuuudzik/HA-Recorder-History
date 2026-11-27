@@ -81,6 +81,7 @@ function showOperation() {
   $("date-settings").hidden = operation === "purge";
   $("time-info").hidden = operation === "purge";
   $("entities").setAttribute("aria-required", String(operation !== "report"));
+  $("expand-entities").disabled = busy || !/[*?]/.test($("entities").value);
   $("submit").textContent = operation === "report" ? t("generate") : t("preview");
 }
 
@@ -109,6 +110,33 @@ async function jsonResponse(response) {
   if (!response.ok) throw new Error(body.error || "connectionError", { cause: body.detail });
   return body;
 }
+
+async function resolveEntities(value) {
+  const { entities } = await jsonResponse(await fetch("./api/entities/expand", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Recorder-Request": "1" },
+    body: JSON.stringify({ entities: value }),
+  }));
+  const list = entities.join("\n");
+  $("entities").value = list;
+  updateEntityHistory();
+  return { list, count: entities.length };
+}
+
+$("expand-entities").addEventListener("click", async () => {
+  if (busy) return;
+  invalidate();
+  setBusy(true);
+  setStatus("expandingEntities");
+  try {
+    const { count } = await resolveEntities($("entities").value);
+    setStatus("entitiesExpanded", { count });
+  } catch (error) {
+    showError(error);
+  } finally {
+    setBusy(false);
+  }
+});
 
 async function run(payload) {
   const { job } = await jsonResponse(await fetch("./api/jobs", {
@@ -268,6 +296,7 @@ function setBusy(value) {
   for (const field of form.elements) field.disabled = value;
   $("delete").disabled = value;
   $("repeat-purge").disabled = value;
+  $("expand-entities").disabled = value || !/[*?]/.test($("entities").value);
 }
 
 function invalidate() {
@@ -296,8 +325,17 @@ async function submitPreview(payload, focusResult = false) {
     return;
   }
   setBusy(true);
-  setStatus("reading");
   try {
+    if (/[*?]/.test(payload.entities)) {
+      setStatus("expandingEntities");
+      const { list, count } = await resolveEntities(payload.entities);
+      payload = { ...payload, entities: list };
+      if (payload.operation === "purge" && count !== 1) {
+        setStatus("purgeOneEntity");
+        return;
+      }
+    }
+    setStatus("reading");
     const [result, { cleanup }] = await Promise.all([run(payload), config]);
     view = { payload, result, cleanup };
     render(view);

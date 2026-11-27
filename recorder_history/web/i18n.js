@@ -6,7 +6,7 @@ const messages = {
     "intro": "See how much space entity history uses and choose which entries to clean up.",
     "scope": "History range",
     "entityIds": "Entity IDs",
-    "entitiesHint": "Separate IDs with commas or new lines. Leave blank to report on all entities.",
+    "entitiesHint": "Separate IDs or patterns with commas or new lines. For example, sensor.ble_rssi_*. Leave blank to report on all entities.",
     "from": "From",
     "to": "To",
     "operation": "Operation",
@@ -133,14 +133,21 @@ const messages = {
     "repeatPurge": "Prepare a new deletion",
     "copyEntity": "Copy entity ID {entity}",
     "entityCopied": "Copied {entity}",
-    "entityCopyFailed": "Could not copy {entity}. Select and copy the ID manually."
+    "entityCopyFailed": "Could not copy {entity}. Select and copy the ID manually.",
+    "expandEntities": "Expand patterns",
+    "expandingEntities": "Looking up entities in Recorder…",
+    "entitiesExpanded": "Entries in the entity list ({count}).",
+    "invalidEntityPattern": "Enter valid entity IDs or patterns using * and ?.",
+    "entityPatternRequired": "Enter a pattern containing * or ?.",
+    "entityPatternNoMatches": "No Recorder entities match the patterns.",
+    "tooManyExpandedEntities": "Use narrower patterns or fewer IDs. The list can contain up to 500 entities."
   },
   "pl": {
     "language": "Język",
     "intro": "Sprawdź, ile miejsca zajmuje historia encji, i wybierz wpisy do uporządkowania.",
     "scope": "Zakres historii",
     "entityIds": "Identyfikatory encji",
-    "entitiesHint": "Oddziel identyfikatory przecinkiem lub nowym wierszem. Puste pole obejmuje wszystkie encje w raporcie.",
+    "entitiesHint": "Oddziel identyfikatory lub wzory przecinkiem albo nowym wierszem. Przykład: sensor.ble_rssi_*. Puste pole obejmuje wszystkie encje w raporcie.",
     "from": "Od",
     "to": "Do",
     "operation": "Operacja",
@@ -267,6 +274,13 @@ const messages = {
     "repeatPurge": "Przygotuj ponowne usunięcie",
     "copyEntity": "Kopiuj identyfikator encji {entity}",
     "entityCopied": "Skopiowano {entity}",
-    "entityCopyFailed": "Nie udało się skopiować {entity}. Zaznacz identyfikator i skopiuj go ręcznie."
+    "entityCopyFailed": "Nie udało się skopiować {entity}. Zaznacz identyfikator i skopiuj go ręcznie.",
+    "expandEntities": "Rozwiń wzory",
+    "expandingEntities": "Wyszukiwanie encji w bazie Recorder…",
+    "entitiesExpanded": "Encje na liście ({count}).",
+    "invalidEntityPattern": "Podaj poprawne identyfikatory encji lub wzory z * i ?.",
+    "entityPatternRequired": "Podaj wzór zawierający * lub ?.",
+    "entityPatternNoMatches": "W bazie Recorder nie znaleziono encji pasujących do wzorów.",
+    "tooManyExpandedEntities": "Użyj węższych wzorów lub mniejszej liczby identyfikatorów. Lista może zawierać do 500 encji."
   }
 };

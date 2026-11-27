@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.5.3
+
+- Expand entity patterns such as `sensor.ble_rssi_*` into matching Recorder entity IDs.
+- Rozwijanie wzorów takich jak `sensor.ble_rssi_*` do pasujących identyfikatorów w bazie Recorder.
+
 ## 0.5.2
 
 - Copy entity IDs from results and entity history.

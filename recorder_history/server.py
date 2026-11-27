@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from database import DatabaseError, RequestError, from_options
 from jobs import History, JobCancelled, JobControl
-from recorder import ENTITY_ID, OPERATIONS, run
+from recorder import ENTITY_ID, OPERATIONS, expand_entities, run
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -196,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_json(202, job.snapshot())
             return
-        if self.path != "/api/jobs":
+        if self.path not in ("/api/jobs", "/api/entities/expand"):
             self.send_json(404, {"error": "notFound"})
             return
         if (self.headers.get("X-Recorder-Request") != "1"
@@ -205,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 65536:
+            if not 0 < length <= 256 * 1024:
                 raise ValueError
             self.connection.settimeout(10)
             payload = json.loads(self.rfile.read(length))
@@ -213,6 +213,17 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except (ValueError, TimeoutError):
             self.send_json(400, {"error": "invalidData"})
+            return
+        if self.path == "/api/entities/expand":
+            try:
+                entities = expand_entities(self.server.backend, payload.get("entities"))
+            except RequestError as error:
+                self.send_json(400, {"error": str(error)})
+            except DatabaseError as error:
+                logging.warning("%s", error)
+                self.send_json(503, {"error": "databaseError", "detail": str(error)})
+            else:
+                self.send_json(200, {"entities": entities})
             return
         try:
             job_id = self.server.submit(payload)

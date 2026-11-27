@@ -25,6 +25,8 @@ STATE_BYTES = """32 + COALESCE(length(CAST(s.state AS {byte_cast})), 0)
 ATTR_BYTES = "COALESCE(length(CAST(a.shared_attrs AS {byte_cast})), 0)"
 OPERATIONS = ("report", "simplify", "remove", "purge")
 ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
+ENTITY_PATTERN = re.compile(r"[a-z0-9_.*?]+")
+MAX_ENTITIES = 500
 
 
 def split_entity_ids(value):
@@ -32,12 +34,42 @@ def split_entity_ids(value):
     return set(re.split(r"[\s,]+", value)) if value else set()
 
 
+def expand_entities(backend, value):
+    if not isinstance(value, str):
+        raise RequestError("invalidEntityInput")
+    terms = split_entity_ids(value)
+    if len(terms) > MAX_ENTITIES:
+        raise RequestError("tooManyExpandedEntities")
+    entities = set()
+    patterns = []
+    for term in sorted(terms):
+        if ENTITY_ID.fullmatch(term):
+            entities.add(term)
+        elif ENTITY_PATTERN.fullmatch(term) and ("*" in term or "?" in term):
+            patterns.append(term.replace("_", "!_").replace("*", "%").replace("?", "_"))
+        else:
+            raise RequestError("invalidEntityPattern")
+    if not patterns:
+        raise RequestError("entityPatternRequired")
+    conditions = " OR ".join("entity_id LIKE ? ESCAPE '!'" for _ in patterns)
+    with backend.transaction(write=False) as db:
+        rows, _ = db.execute(f"""
+            SELECT entity_id FROM states_meta WHERE {conditions} LIMIT ?
+        """, [*patterns, MAX_ENTITIES + 1])
+    if not rows:
+        raise RequestError("entityPatternNoMatches")
+    entities.update(row["entity_id"] for row in rows)
+    if len(entities) > MAX_ENTITIES:
+        raise RequestError("tooManyExpandedEntities")
+    return sorted(entities)
+
+
 def parse_scope(data):
     entities = data.get("entities", "")
     if not isinstance(entities, str):
         raise RequestError("invalidEntityInput")
     entities = sorted(split_entity_ids(entities))
-    if len(entities) > 500 or any(not ENTITY_ID.fullmatch(item) for item in entities):
+    if len(entities) > MAX_ENTITIES or any(not ENTITY_ID.fullmatch(item) for item in entities):
         raise RequestError("invalidEntities")
     conditions, params = [], []
     start, end = data.get("start"), data.get("end")

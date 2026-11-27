@@ -43,6 +43,10 @@ After confirmation, the app recomputes the candidates in a database transaction.
 
 Rechecking and deleting a large range can delay Recorder writes. Begin with one entity and a short range when working with a large database.
 
+### Entity patterns
+
+Enter a pattern such as `sensor.ble_rssi_*` in **Entity IDs**, then select **Expand patterns**. The dashboard replaces each pattern with matching Recorder entity IDs in a sorted list. `*` matches any number of characters and `?` matches one. You can mix patterns and exact IDs. Starting a report or preview also expands patterns. The resulting list is limited to 500 entities. **Purge entity history** requires exactly one entity after expansion.
+
 ## Operation history and cancellation
 
 The dashboard saves size reports, duplicate analyses, state removal previews, and cleanup runs. History shows the scope, timing, result, or failure reason. **Remove from history** deletes the saved operation from the app’s data. History survives restarts. Generate a fresh preview to apply a cleanup shown in history.

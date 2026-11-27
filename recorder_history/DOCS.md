@@ -45,6 +45,10 @@ Po zatwierdzeniu aplikacja przelicza kandydatów w transakcji bazy. Jeżeli zest
 
 Ponowna weryfikacja i usunięcie mogą opóźnić zapisy Recorder przy dużym zakresie. SQLite blokuje równoległe zapisy, a MariaDB blokuje odczytywane rekordy i zakresy w transakcji czyszczenia. Przy dużej bazie zacznij od jednej encji i krótkiego przedziału.
 
+### Wzory encji
+
+W polu **Identyfikatory encji** możesz wpisać wzór, np. `sensor.ble_rssi_*`, i kliknąć **Rozwiń wzory**. Panel zastąpi wzory posortowaną listą identyfikatorów z bazy Recorder. `*` pasuje do dowolnej liczby znaków, a `?` do dokładnie jednego. Wzory i pełne identyfikatory można łączyć. Panel rozwija wzory także przy uruchomieniu raportu lub podglądu. Wynik może zawierać do 500 encji. Operacja **Usuń historię encji** wymaga dokładnie jednej encji po rozwinięciu wzoru.
+
 ## Historia operacji i anulowanie
 
 Panel zapisuje raporty rozmiaru, analizy duplikatów, podglądy usuwania stanów i wykonane czyszczenia. Historia pokazuje zakres, czas, wynik lub przyczynę niepowodzenia. Przycisk **Usuń z historii** usuwa wyłącznie zapis operacji z danych aplikacji. Historia pozostaje dostępna po restarcie. Aby wykonać czyszczenie na podstawie zapisanego wyniku, uruchom świeży podgląd.
