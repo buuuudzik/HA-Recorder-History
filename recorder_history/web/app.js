@@ -380,7 +380,10 @@ function render({ payload, result, cleanup, archived = false }) {
   $("result-note").textContent = isReport
     ? t("reportNote")
     : t(payload.operation === "purge" ? "purgePreviewNote" : "previewNote");
-  if (isReport || !result.sample?.length) $("sample").replaceChildren();
+  const sample = result.sample ?? [];
+  $("sample").hidden = isReport || !sample.length;
+  $("sample-title").hidden = $("sample").hidden;
+  if ($("sample").hidden) $("sample").replaceChildren();
   if (isReport) {
     metrics([[t("entries"), num.format(result.entries)], [t("logicalSize"), bytes(result.logical_bytes)],
       [t("sharedSize"), bytes(result.logical_bytes - result.shared_reference_bytes + result.shared_bytes)]]);
@@ -392,10 +395,18 @@ function render({ payload, result, cleanup, archived = false }) {
     table("table", [t("entity"), t("entries"), t("toDelete"), t("historyShare"), t("rowSize")],
       result.entities.map((row) => [entityCell(row.entity), num.format(row.entries), num.format(row.candidates),
         `${pct.format(row.entries ? 100 * row.candidates / row.entries : 0)}%`, bytes(row.bytes)]));
-    if (result.sample.length) {
-      table("sample", [t("sampleEntity"), t("state"), t("recordedAt")],
-        result.sample.map((row) => [entityCell(row.entity), row.state,
-          row.ts === null ? "—" : new Date(row.ts * 1000).toLocaleString(language)]));
+    if (sample.length) {
+      $("sample-title").textContent = t("sampleTitle", { entries: sample.length });
+      table("sample", [t("sampleEntity"), t("state"), t("recordedAt"), t("sampleDecision")],
+        sample.map((row) => {
+          // Older saved previews include only rows selected for deletion.
+          const candidate = row.candidate ?? true;
+          const label = candidate ? (payload.operation === "simplify" ? "sampleDuplicate" : "toDelete") : "sampleKeep";
+          const decision = textElement("span", t(label));
+          decision.className = candidate ? "sample-decision sample-candidate" : "sample-decision";
+          return [entityCell(row.entity), row.state,
+            row.ts === null ? "—" : new Date(row.ts * 1000).toLocaleString(language), decision];
+        }));
     }
     $("delete").hidden = !cleanup || !result.candidates;
     $("cleanup-note").textContent = cleanup

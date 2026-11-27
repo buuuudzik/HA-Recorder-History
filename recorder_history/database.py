@@ -129,7 +129,7 @@ class MariaDB:
         import pymysql
 
         try:
-            timeout = self.analysis_timeout if control and not write else 120
+            timeout = self.analysis_timeout if control else 120
             with self.connect(timeout=timeout) as connection:
                 thread_id = connection.thread_id()
                 hook = control.connection(lambda: self.interrupt(thread_id)) if control else nullcontext()

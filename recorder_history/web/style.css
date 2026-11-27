@@ -314,3 +314,6 @@ dialog::backdrop { background: #06171999; }
 .missing-list { max-block-size: min(37dvh, 26rem); }
 #summary-missing-list { margin: .35rem 0; padding-inline: 2rem .65rem; }
 #summary-missing-list li { padding-block: .12rem; overflow-wrap: anywhere; }
+
+.sample-decision { white-space: nowrap; }
+.sample-candidate { font-weight: 700; color: var(--danger); }

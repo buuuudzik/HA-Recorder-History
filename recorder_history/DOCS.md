@@ -45,6 +45,8 @@ Panel wybiera pierwszy obsługiwany język z preferencji przeglądarki lub domy�
 - **Usuwanie wybranego stanu** dopasowuje pełną wartość, np. `unavailable`, z uwzględnieniem wielkości liter i spacji. Analiza i usuwanie wymagają jawnej listy encji. Dwa ostatnio zapisane wiersze danej encji są chronione w obu trybach.
 - Daty stosują strefę przeglądarki. Początek jest włączny, a koniec wyłączny. Puste pola dat oznaczają całą dostępną historię.
 
+Podgląd upraszczania i usuwania stanu pokazuje do 100 kolejnych wpisów, w tym okolicę pierwszego wpisu zakwalifikowanego do usunięcia. Kolumna **Decyzja** oznacza wpisy zachowane i przeznaczone do usunięcia.
+
 Po zatwierdzeniu aplikacja przelicza kandydatów w transakcji bazy. Jeżeli zestaw uległ zmianie, trzeba odświeżyć podgląd. Czyszczenie dotyczy stanów Recorder i odłącza odwołania do usuniętych wierszy podobnie jak mechanizm czyszczenia Recorder. Może to wpłynąć na wpisy wyświetlane w dzienniku aktywności. Istniejące statystyki długoterminowe są przechowywane osobno. Recorder sam obsługuje osierocone współdzielone atrybuty. Zwolnione miejsce może być wykorzystane przez kolejne zapisy. Rozmiar pliku bazy po usunięciu może pozostać taki sam.
 
 Ponowna weryfikacja i usunięcie mogą opóźnić zapisy Recorder przy dużym zakresie. SQLite blokuje równoległe zapisy, a MariaDB blokuje odczytywane rekordy i zakresy w transakcji czyszczenia. Przy dużej bazie zacznij od jednej encji i krótkiego przedziału.
@@ -95,4 +97,4 @@ Kontrola jest ponawiana przed wysłaniem, a Recorder wykonuje zadanie w tle. Wol
 
 ### Utrata połączenia z MariaDB podczas analizy
 
-Opcja `mariadb_analysis_timeout` określa czas oczekiwania na dane z MariaDB podczas analiz tylko do odczytu. Domyślnie wynosi 600 sekund. Po utracie połączenia w trakcie pomiaru encji aplikacja zapisuje jej identyfikator w logu i ponawia pomiar na nowym połączeniu. Jeśli ponowna próba się nie powiedzie, zapisane pomiary pozostają w wykazie. Po sprawdzeniu logów MariaDB możesz uruchomić **Przeanalizuj encje bez pomiaru**.
+Opcja `mariadb_analysis_timeout` określa czas oczekiwania na dane z MariaDB podczas analiz i czyszczenia. Domyślnie wynosi 600 sekund. Po utracie połączenia w trakcie pomiaru encji aplikacja zapisuje jej identyfikator w logu i ponawia pomiar na nowym połączeniu. Jeśli ponowna próba się nie powiedzie, zapisane pomiary pozostają w wykazie. Po sprawdzeniu logów MariaDB możesz uruchomić **Przeanalizuj encje bez pomiaru**.

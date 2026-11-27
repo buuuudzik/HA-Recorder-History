@@ -107,6 +107,7 @@ class Server(ThreadingHTTPServer):
             raise
         except DatabaseError as exc:
             status, error, detail = "failed", "databaseError", str(exc)
+            logging.warning("Job %s: database error during %s (%s)", job.id, job.stage, detail)
             raise
         except Exception:
             status, error = "failed", "operationError"

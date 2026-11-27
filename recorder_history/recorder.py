@@ -3,9 +3,11 @@
 import hashlib
 import hmac
 import json
+import logging
 import re
 import struct
 import time
+from collections import deque
 from contextlib import nullcontext
 from decimal import Decimal, InvalidOperation, localcontext
 from tempfile import SpooledTemporaryFile
@@ -27,6 +29,8 @@ OPERATIONS = ("report", "simplify", "remove", "purge")
 ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 ENTITY_PATTERN = re.compile(r"[a-z0-9_.*?]+")
 MAX_ENTITIES = 500
+PREVIEW_LIMIT = 100
+DELETE_BATCH_SIZE = 100
 
 
 def split_entity_ids(value):
@@ -219,6 +223,8 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
                               str(delta), target]).encode())
     counts = []
     sample = []
+    context = deque(maxlen=25)
+    sample_has_candidate = False
     # Scope is explicit. A per-entity cursor keeps full-history analysis streaming.
     where = "WHERE " + " AND ".join(["m.entity_id = ?", *conditions])
     for entity in entities:
@@ -258,10 +264,20 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
                         candidates.write(struct.pack(">Q", row["id"]))
                     digest.update(json.dumps([entity, row["id"], row["ts"], row["state"],
                                               row["attrs"]], separators=(",", ":")).encode())
-                    if len(sample) < 15:
-                        sample.append({"entity": entity, "state": row["state"], "ts": row["ts"]})
                 else:
                     anchor = row
+                if candidates is None:
+                    if candidate and not sample_has_candidate:
+                        if len(sample) == PREVIEW_LIMIT:
+                            sample = list(context)
+                        sample_has_candidate = True
+                    if len(sample) < PREVIEW_LIMIT or not sample_has_candidate:
+                        entry = {"entity": entity, "state": row["state"], "ts": row["ts"],
+                                 "candidate": candidate}
+                        if len(sample) < PREVIEW_LIMIT:
+                            sample.append(entry)
+                        if not sample_has_candidate:
+                            context.append(entry)
                 row = following
         counts.append({"entity": entity, "entries": total, "candidates": count, "bytes": estimated})
     total = sum(row["entries"] for row in counts)
@@ -274,7 +290,8 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
 def delete_candidates(db, candidates, control):
     candidates.seek(0)
     deleted = 0
-    while batch := candidates.read(8 * 500):
+    next_log = 10_000
+    while batch := candidates.read(8 * DELETE_BATCH_SIZE):
         if control:
             control.check()
         ids = [row[0] for row in struct.iter_unpack(">Q", batch)]
@@ -282,6 +299,9 @@ def delete_candidates(db, candidates, control):
         db.execute(f"UPDATE states SET old_state_id = NULL WHERE old_state_id IN ({placeholders})", ids)
         _, count = db.execute(f"DELETE FROM states WHERE state_id IN ({placeholders})", ids)
         deleted += count
+        if control and deleted >= next_log:
+            logging.info("Job %s: deleted %s rows in the pending transaction", control.id, deleted)
+            next_log += 10_000
     return deleted
 
 

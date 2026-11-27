@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.8.5
+
+- Preview up to 100 entries with their cleanup decisions and mark duplicates.
+- Apply the configurable MariaDB timeout to cleanup, reduce delete batch size, and log progress.
+
 ## 0.8.4
 
 - Show partial inventory measurement totals and the current batch wait in the dashboard.

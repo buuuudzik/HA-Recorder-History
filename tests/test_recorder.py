@@ -72,7 +72,8 @@ class RecorderTest(unittest.TestCase):
 
         simplify = {"entities": "sensor.test", "delta": "0.1"}
         preview = query("simplify", **simplify)
-        self.assertEqual([row["ts"] for row in preview["sample"]], [2, 6])
+        self.assertEqual([row["ts"] for row in preview["sample"]], list(range(1, 10)))
+        self.assertEqual([row["ts"] for row in preview["sample"] if row["candidate"]], [2, 6])
         with self.assertRaises(RequestError):
             query("simplify", cleanup=False, token=preview["token"], **simplify)
         with backend.transaction(write=True) as db:
@@ -85,7 +86,7 @@ class RecorderTest(unittest.TestCase):
 
         remove = {"entities": "sensor.test", "state": "unavailable"}
         preview = query("remove", **remove)
-        self.assertEqual([row["ts"] for row in preview["sample"]], [5])
+        self.assertEqual([row["ts"] for row in preview["sample"] if row["candidate"]], [5])
         self.assertEqual(query("remove", token=preview["token"], **remove), {"deleted": 1})
         with backend.transaction(write=False) as db:
             rows, _ = db.execute("SELECT state_id, state, old_state_id FROM states ORDER BY state_id")
@@ -93,6 +94,22 @@ class RecorderTest(unittest.TestCase):
             self.assertEqual(rows[4]["state"], "Unavailable")
             self.assertIsNone(rows[4]["old_state_id"])
             self.assertEqual(rows[6]["state"], "unavailable")
+
+        with backend.transaction(write=True) as db:
+            db.execute("INSERT INTO states_meta VALUES (100, 'sensor.bulk')")
+            for offset in range(1, 331):
+                db.execute("""
+                    INSERT INTO states (state_id, metadata_id, state, old_state_id, last_updated_ts)
+                    VALUES (?, 100, ?, ?, ?)
+                """, (1000 + offset, "keep" if offset <= 120 else "remove",
+                      999 + offset if offset > 1 else None, offset))
+        bulk = {"entities": "sensor.bulk", "state": "remove"}
+        preview = query("remove", **bulk)
+        self.assertEqual(preview["candidates"], 208)
+        self.assertEqual([row["ts"] for row in preview["sample"]], list(range(96, 196)))
+        self.assertEqual([row["ts"] for row in preview["sample"] if row["candidate"]], list(range(121, 196)))
+        self.assertEqual(query("remove", token=preview["token"], **bulk), {"deleted": 208})
+        self.assertEqual(query("report", entities="sensor.bulk")["entries"], 122)
 
     def verify_repack(self, backend):
         options = {"repack_data_free_sensor": "sensor.data", "repack_temp_free_sensor": "sensor.temp"}

@@ -28,7 +28,7 @@ mariadb_user: homeassistant
 enable_cleanup: false
 ```
 
-Enter the password in `mariadb_password` or use a `!secret` reference in YAML mode. Save and restart the app. Reports and previews require `SELECT` on `states`, `states_meta`, and `state_attributes`. Cleanup also requires `UPDATE` and `DELETE` on `states`. Tables must use InnoDB. For a server with a trusted TLS certificate, set `mariadb_tls: true` and use the hostname on the certificate.
+Enter the password in `mariadb_password` or use a `!secret` reference in YAML mode. Save and restart the app. Reports and previews require `SELECT` on `states`, `states_meta`, and `state_attributes`. Cleanup also requires `UPDATE` and `DELETE` on `states`. Tables must use InnoDB. The optional `mariadb_analysis_timeout` sets the read timeout in seconds for analyses and cleanup and defaults to 600. For a server with a trusted TLS certificate, set `mariadb_tls: true` and use the hostname on the certificate.
 
 ## Using the dashboard
 
@@ -42,6 +42,8 @@ The dashboard uses the first supported language in your browser preferences and 
 - **Variation and duplicate analysis** estimates the share of the selected history that can be removed. The numeric delta uses the entity’s units. The comparison uses the last retained state and requires identical stored attributes. Text states must match exactly. The first and last entries in the selected range are retained.
 - **Remove a specific state** matches the entire value, including case and spaces. For both cleanup operations, select at least one entity. The two most recently written entries per entity are protected.
 - Dates use the browser time zone. The start is inclusive and the end is exclusive. Leave both dates blank to include all available history.
+
+Simplification and state removal previews show up to 100 consecutive entries around the first match, when one exists. The **Decision** column marks which entries will be kept or deleted.
 
 After confirmation, the app recomputes the candidates in a database transaction. If the candidate set changes, generate a new preview. Cleanup clears references to deleted Recorder rows and can affect the activity log. Long-term statistics are stored separately. Recorder manages orphaned shared attributes. The database can reuse freed space and its file size may stay the same.
 
