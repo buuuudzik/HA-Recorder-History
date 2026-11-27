@@ -110,6 +110,7 @@ function applyLanguage(selected) {
   }
   for (const field of document.querySelectorAll("[data-placeholder]")) field.placeholder = t(field.dataset.placeholder);
   renderInventory();
+  renderSummary();
   renderRepack();
   $("time-info").textContent = t("timeHint", { timezone });
   showOperation();
@@ -431,7 +432,7 @@ function invalidate() {
   setStatus();
 }
 
-const tabs = ["analysis", "inventory", "history", "repack"];
+const tabs = ["analysis", "summary", "inventory", "history", "repack"];
 
 function activateTab(tab, focus = false) {
   currentTab = tab;
@@ -449,6 +450,7 @@ function activateTab(tab, focus = false) {
   }
   renderCurrentResult();
   if (tab === "repack") checkRepack();
+  if (tab === "summary") refreshSummary();
   if (focus) $(`tab-${tab}`).focus();
 }
 
@@ -1087,6 +1089,121 @@ $("inventory-size-filter").addEventListener("change", inventoryFilterChanged);
 $("only-missing").addEventListener("change", inventoryFilterChanged);
 $("inventory-previous").addEventListener("click", () => refreshInventory(Math.max(0, inventoryOffset - inventoryPageSize)));
 $("inventory-next").addEventListener("click", () => refreshInventory(inventoryOffset + inventoryPageSize));
+
+let summaryResult;
+let databaseFootprint;
+let summaryFeedback;
+let summaryLoading = false;
+let summaryRequest = 0;
+let summaryNeedsInventory = false;
+
+function updateSummaryControls() {
+  $("summary-refresh").disabled = summaryLoading;
+  $("summary-inventory").hidden = !summaryNeedsInventory;
+  $("summary-status").textContent = summaryLoading ? t("summaryLoading")
+    : summaryFeedback ? t(summaryFeedback.key, summaryFeedback.values) : "";
+}
+
+function renderSummary() {
+  updateSummaryControls();
+  $("summary-database").hidden = !databaseFootprint;
+  if (databaseFootprint) {
+    const { backend, database_bytes: size } = databaseFootprint;
+    $("summary-database-label").textContent = t(backend === "SQLite" ? "summaryDatabaseFiles" : "summaryDatabaseTables");
+    $("summary-database-bytes").textContent = size == null ? t("summaryDatabaseUnavailable") : bytes(size);
+  }
+  $("summary-result").hidden = !summaryResult;
+  if (!summaryResult) return;
+  const result = summaryResult;
+  $("summary-measured").textContent = t("summaryMeasuredRange", {
+    oldest: localDate(result.oldest), newest: localDate(result.newest),
+  });
+  metrics([[t("summaryEntities"), num.format(result.entities.length)], [t("entries"), num.format(result.entries)],
+    [t("logicalSize"), bytes(result.logical_bytes)],
+    [t("sharedSize"), bytes(result.stored_bytes)]],
+  "summary-metrics");
+  const field = $("summary-measure").value;
+  const slices = summarySlices(result.entities, field);
+  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  const chart = $("summary-chart");
+  const legend = $("summary-legend");
+  chart.replaceChildren();
+  legend.replaceChildren();
+  chart.hidden = !slices.length;
+  $("summary-empty").hidden = Boolean(slices.length);
+  let angle = -Math.PI / 2;
+  const ns = "http://www.w3.org/2000/svg";
+  for (const [index, slice] of slices.entries()) {
+    const fraction = slice.value / total;
+    const end = angle + fraction * 2 * Math.PI;
+    const color = slice.entity === null ? "#879797" : `hsl(${(index * 137.508) % 360} 65% 48%)`;
+    const fullCircle = fraction >= 1 - 1e-12;
+    const shape = document.createElementNS(ns, fullCircle ? "circle" : "path");
+    if (fullCircle) {
+      shape.setAttribute("cx", "100");
+      shape.setAttribute("cy", "100");
+      shape.setAttribute("r", "95");
+    } else {
+      const point = (a) => `${100 + 95 * Math.cos(a)} ${100 + 95 * Math.sin(a)}`;
+      shape.setAttribute("d", `M 100 100 L ${point(angle)} A 95 95 0 ${fraction > 0.5 ? 1 : 0} 1 ${point(end)} Z`);
+    }
+    shape.setAttribute("fill", color);
+    chart.append(shape);
+    const item = document.createElement("li");
+    const swatch = document.createElementNS(ns, "svg");
+    swatch.setAttribute("viewBox", "0 0 12 12");
+    swatch.setAttribute("aria-hidden", "true");
+    const marker = document.createElementNS(ns, "rect");
+    marker.setAttribute("width", "12");
+    marker.setAttribute("height", "12");
+    marker.setAttribute("fill", color);
+    swatch.append(marker);
+    item.append(swatch, textElement("span",
+      `${slice.entity ?? t("summaryOther")} — ${bytes(slice.value)} (${pct.format(fraction * 100)}%)`));
+    legend.append(item);
+    angle = end;
+  }
+  const sorted = field === "logical_bytes" ? result.entities
+    : [...result.entities].sort((a, b) => b[field] - a[field] || a.entity.localeCompare(b.entity));
+  table("summary-table", [t("entity"), t("entries"), t("logicalSize"), t("sharedSize"), t("inventoryMeasured")],
+    sorted.map((row) => [entityCell(row.entity), num.format(row.entries),
+      bytes(row.logical_bytes), bytes(row.stored_bytes), localDate(row.measured)]));
+}
+
+$("summary-measure").addEventListener("change", renderSummary);
+$("summary-refresh").addEventListener("click", refreshSummary);
+$("summary-inventory").addEventListener("click", () => activateTab("inventory", true));
+
+async function refreshSummary() {
+  const request = ++summaryRequest;
+  summaryLoading = true;
+  summaryResult = undefined;
+  databaseFootprint = undefined;
+  summaryFeedback = undefined;
+  summaryNeedsInventory = false;
+  renderSummary();
+  try {
+    const result = await jsonResponse(await fetch("./api/inventory/summary"));
+    if (request !== summaryRequest) return;
+    databaseFootprint = result;
+    if (!result.total || result.pending) {
+      summaryNeedsInventory = true;
+      summaryFeedback = result.total
+        ? { key: "summaryIncomplete", values: { pending: result.pending, total: result.total } }
+        : { key: "summaryNoInventory" };
+    } else {
+      summaryResult = result;
+    }
+  } catch (error) {
+    if (request !== summaryRequest) return;
+    summaryFeedback = { key: error.message, values: { detail: error.cause } };
+  } finally {
+    if (request === summaryRequest) {
+      summaryLoading = false;
+      renderSummary();
+    }
+  }
+}
 
 let repackCheck;
 let repackChecking = false;

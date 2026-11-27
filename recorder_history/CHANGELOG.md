@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.8.0
+
+- Show the total Recorder database size and chart saved entity measurements.
+- Podgląd rozmiaru całej bazy Recorder i wykres zapisanych pomiarów encji.
+
 ## 0.7.1
 
 - Add a medium size mark and show size marks with one, two, or three filled bars.

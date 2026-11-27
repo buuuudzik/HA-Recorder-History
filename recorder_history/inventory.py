@@ -88,6 +88,27 @@ class Inventory:
                 "total": totals["total"], "pending": totals["total"] - totals["measured"],
                 "small": totals["small"], "medium": totals["medium"], "large": totals["large"]}
 
+    def summary(self):
+        with self.history.connect() as db:
+            db.execute("BEGIN")
+            rows = db.execute("""
+                SELECT entity, measured, entries, logical_bytes, stored_bytes
+                FROM inventory WHERE catalog = ? ORDER BY logical_bytes DESC, entity
+            """, (self.key,)).fetchall()
+        pending = sum(any(row[column] is None for column in
+                          ("measured", "entries", "logical_bytes", "stored_bytes")) for row in rows)
+        if not rows or pending:
+            return {"total": len(rows), "pending": pending, "entities": []}
+        entities = [dict(row) for row in rows]
+        return {
+            "total": len(entities), "pending": 0, "entities": entities,
+            "entries": sum(row["entries"] for row in entities),
+            "logical_bytes": sum(row["logical_bytes"] for row in entities),
+            "stored_bytes": sum(row["stored_bytes"] for row in entities),
+            "oldest": min(row["measured"] for row in entities),
+            "newest": max(row["measured"] for row in entities),
+        }
+
     def filtered_entities(self, filters):
         if not isinstance(filters, dict):
             raise RequestError("invalidData")

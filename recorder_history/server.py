@@ -15,12 +15,13 @@ from database import DatabaseError, RequestError, from_options
 from ha_recorder import get_entity_names
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
-from maintenance import Repack
+from maintenance import Repack, database_size
 from recorder import ENTITY_ID, OPERATIONS, expand_entities, run
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/i18n.js": ("i18n.js", "text/javascript"),
+          "/summary.js": ("summary.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 INGRESS_IP = "172.30.32.2"
 
@@ -170,12 +171,29 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"active": job.snapshot() if job else None})
         elif path == "/api/inventory":
             self.inventory_result(url.query)
+        elif path == "/api/inventory/summary":
+            self.inventory_summary()
         elif path == "/api/history" or path.startswith("/api/history/"):
             self.history_result(path, url.query)
         elif path.startswith("/api/jobs/"):
             self.job_result(path.removeprefix("/api/jobs/"))
         else:
             self.send_json(404, {"error": "notFound"})
+
+    def inventory_summary(self):
+        try:
+            summary = self.server.inventory.summary()
+        except sqlite3.Error:
+            logging.exception("Could not read inventory summary")
+            self.send_json(503, {"error": "historyError"})
+            return
+        summary["backend"] = self.server.backend.name
+        try:
+            summary["database_bytes"] = database_size(self.server.backend)
+        except (RequestError, DatabaseError) as error:
+            logging.warning("Could not measure Recorder database size (%s)", error)
+            summary["database_bytes"] = None
+        self.send_json(200, summary)
 
     def inventory_result(self, query):
         params = parse_qs(query)

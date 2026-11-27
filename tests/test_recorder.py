@@ -149,12 +149,14 @@ class RecorderTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "inventory.db"
             inventory = Inventory(History(path), backend)
+            self.assertEqual(inventory.summary(), {"total": 0, "pending": 0, "entities": []})
 
             def start(mode, entity=None, **options):
                 job = JobControl("inventory-test", "inventory", False, backend.name)
                 return inventory.run({"mode": mode, "entities": entity, **options}, job)
 
             self.assertEqual(start("discover"), {"scanned": 0, "discovered": 2})
+            self.assertEqual(inventory.summary(), {"total": 2, "pending": 2, "entities": []})
             self.assertEqual(inventory.list("", True, 0, "entity")["pending"], 2)
             self.assertEqual(inventory.list("sensor.test", True, 0, "entity")["entities"][0]["measured"], None)
 
@@ -169,6 +171,7 @@ class RecorderTest(unittest.TestCase):
                 inventory.run({"mode": "all"}, job)
             self.assertEqual(job.snapshot()["progress"]["done"], 1)
             self.assertEqual(inventory.list("", True, 0, "entity")["pending"], 1)
+            self.assertEqual(inventory.summary(), {"total": 2, "pending": 1, "entities": []})
 
             inventory = Inventory(History(path), backend)
             self.assertEqual(start("missing"), {"scanned": 1, "discovered": 0})
@@ -178,6 +181,14 @@ class RecorderTest(unittest.TestCase):
             self.assertEqual(page["pending"], 0)
             self.assertEqual(start("single", "sensor.test"), {"scanned": 1, "discovered": 0})
             inventory.set_mark("sensor.other", "small")
+            with patch.object(backend, "transaction", side_effect=AssertionError("unexpected Recorder access")):
+                summary = inventory.summary()
+            self.assertEqual(summary["total"], 2)
+            self.assertEqual(summary["entries"], 10)
+            self.assertEqual(summary["logical_bytes"], 522)
+            self.assertEqual(summary["stored_bytes"], 424)
+            self.assertEqual({row["entity"] for row in summary["entities"]}, {"sensor.test", "sensor.other"})
+            self.assertLessEqual(summary["oldest"], summary["newest"])
             self.assertEqual([row["entity"] for row in inventory.list("", False, 0, "entity")["entities"]],
                              ["sensor.test"])
             self.assertEqual(start("all"), {"scanned": 2, "discovered": 0})
@@ -351,6 +362,26 @@ class RecorderTest(unittest.TestCase):
             self.assertTrue(history.delete("simplify"))
             self.assertIsNone(history.get("simplify"))
             self.assertIsNotNone(history.get("report"))
+
+    def test_inventory_summary_ignores_pagination_and_other_catalogs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            history = History(Path(directory) / "history.db")
+            inventory = Inventory(history, SQLite(Path(directory) / "recorder.db"))
+            with history.connect() as db:
+                db.executemany("""
+                    INSERT INTO inventory (catalog, entity, measured, entries, logical_bytes, stored_bytes, size_mark)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, [(inventory.key, f"sensor.item_{i}", i + 1, 1, 10, 5, 1) for i in range(35)])
+                db.execute("INSERT INTO inventory (catalog, entity) VALUES (?, ?)", ("other", "sensor.other"))
+            summary = inventory.summary()
+            self.assertEqual(summary["total"], 35)
+            self.assertEqual(summary["entries"], 35)
+            self.assertEqual(summary["logical_bytes"], 350)
+            self.assertEqual(summary["stored_bytes"], 175)
+            self.assertEqual((summary["oldest"], summary["newest"]), (1, 35))
+            with history.connect() as db:
+                db.execute("UPDATE inventory SET stored_bytes = NULL WHERE entity = 'sensor.item_0'")
+            self.assertEqual(inventory.summary(), {"total": 35, "pending": 1, "entities": []})
 
     def test_history_suggestions_index_new_and_existing_operations(self):
         with tempfile.TemporaryDirectory() as directory:

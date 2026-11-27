@@ -6,6 +6,7 @@
   <title>Recorder History</title>
   <link rel="stylesheet" href="./style.css">
   <script src="./i18n.js" defer></script>
+  <script src="./summary.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -28,6 +29,8 @@
     <div class="dashboard-tabs" role="tablist" data-aria-label="sectionNavigation">
       <button id="tab-analysis" role="tab" type="button" aria-selected="true" aria-controls="panel-analysis"
         data-i18n="analysisTab">Analysis</button>
+      <button id="tab-summary" role="tab" type="button" aria-selected="false" aria-controls="panel-summary"
+        tabindex="-1" data-i18n="summaryTitle">Database summary</button>
       <button id="tab-inventory" role="tab" type="button" aria-selected="false" aria-controls="panel-inventory"
         tabindex="-1" data-i18n="inventoryTitle">Entity inventory</button>
       <button id="tab-history" role="tab" type="button" aria-selected="false" aria-controls="panel-history"
@@ -107,6 +110,36 @@
           </section>
         </div>
       </div>
+    </div>
+    <div id="panel-summary" class="tab-panel" role="tabpanel" aria-labelledby="tab-summary" hidden>
+      <section aria-labelledby="summary-title">
+        <div class="section-heading">
+          <h2 id="summary-title" data-i18n="summaryTitle">Database summary</h2>
+          <button id="summary-refresh" type="button" data-i18n="summaryRefresh">Refresh summary</button>
+        </div>
+        <div id="summary-database" class="metrics" hidden>
+          <div><strong id="summary-database-bytes"></strong><span id="summary-database-label"></span></div>
+        </div>
+        <p class="hint" data-i18n="summaryNote"></p>
+        <p id="summary-status" role="status"></p>
+        <button id="summary-inventory" type="button" data-i18n="summaryGoInventory" hidden>Open entity inventory</button>
+        <div id="summary-result" hidden>
+          <p id="summary-measured" class="hint"></p>
+          <div id="summary-metrics" class="metrics"></div>
+          <label for="summary-measure" data-i18n="summaryMeasure">Chart measure</label>
+          <select id="summary-measure">
+            <option value="logical_bytes" data-i18n="logicalSize">Logical size</option>
+            <option value="stored_bytes" data-i18n="sharedSize">Size with sharing</option>
+          </select>
+          <p class="hint" data-i18n="summaryThreshold"></p>
+          <div class="summary-chart">
+            <svg id="summary-chart" viewBox="0 0 200 200" role="img" data-aria-label="summaryChart"></svg>
+            <ul id="summary-legend"></ul>
+          </div>
+          <p id="summary-empty" data-i18n="summaryEmpty" hidden>No recorded entity history.</p>
+          <div id="summary-table" class="table-scroll" tabindex="0" role="region" data-aria-label="summaryTitle"></div>
+        </div>
+      </section>
     </div>
     <div id="panel-inventory" class="tab-panel" role="tabpanel" aria-labelledby="tab-inventory" hidden>
       <section id="inventory-section" aria-labelledby="inventory-title">

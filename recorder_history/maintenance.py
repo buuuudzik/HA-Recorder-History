@@ -33,6 +33,31 @@ def sensor_free_bytes(entity, now):
         raise RequestError("repackSensorInvalid") from None
 
 
+def database_size(backend, control=None):
+    if isinstance(backend, SQLite):
+        with backend.transaction(write=False, control=control, finalize=False):
+            pass
+        path = backend.path
+        try:
+            allocated = path.stat().st_size
+            for suffix in ("-wal", "-journal"):
+                try:
+                    allocated += path.with_name(path.name + suffix).stat().st_size
+                except FileNotFoundError:
+                    pass
+        except OSError:
+            raise RequestError("repackSpaceUnavailable") from None
+        return allocated
+    if isinstance(backend, MariaDB):
+        with backend.transaction(write=False, control=control, finalize=False) as db:
+            rows, _ = db.execute("""
+                SELECT SUM(COALESCE(DATA_LENGTH,0) + COALESCE(INDEX_LENGTH,0)) AS allocated
+                FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
+            """)
+        return int(rows[0]["allocated"] or 0)
+    raise RequestError("repackSpaceUnavailable")
+
+
 class Repack:
     def __init__(self, backend, cleanup, options):
         self.backend = backend
@@ -43,27 +68,14 @@ class Repack:
         }
 
     def space(self, control=None):
+        allocated = database_size(self.backend, control)
         if isinstance(self.backend, SQLite):
-            with self.backend.transaction(write=False, control=control, finalize=False):
-                pass
-            path = self.backend.path
             try:
-                allocated = path.stat().st_size
-                for suffix in ("-wal", "-journal"):
-                    try:
-                        allocated += path.with_name(path.name + suffix).stat().st_size
-                    except FileNotFoundError:
-                        pass
-                volumes = [{"label": "repackDataDisk", "free": shutil.disk_usage(path.parent).free}]
+                free = shutil.disk_usage(self.backend.path.parent).free
             except OSError:
                 raise RequestError("repackSpaceUnavailable") from None
-        elif isinstance(self.backend, MariaDB):
-            with self.backend.transaction(write=False, control=control, finalize=False) as db:
-                rows, _ = db.execute("""
-                    SELECT SUM(COALESCE(DATA_LENGTH,0) + COALESCE(INDEX_LENGTH,0)) AS allocated
-                    FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
-                """)
-            allocated = int(rows[0]["allocated"] or 0)
+            volumes = [{"label": "repackDataDisk", "free": free}]
+        else:
             values = {}
             volumes = []
             now = time.time()
@@ -81,8 +93,6 @@ class Repack:
                 volumes.append({"label": label, "free": values[entity], "sensor": entity})
             if any(volume["free"] is None for volume in volumes):
                 return self.result(allocated, volumes, "repackSensorInvalid")
-        else:
-            raise RequestError("repackSpaceUnavailable")
         return self.result(allocated, volumes)
 
     def result(self, allocated, volumes, reason=None):

@@ -177,6 +177,14 @@ button:disabled { opacity: .53; cursor: default; }
 .table-scroll:empty { display: none; }
 #inventory-table { max-block-size: min(61dvh, 51rem); }
 #sample { max-block-size: min(37dvh, 26rem); }
+#summary-database { max-width: 29rem; }
+#summary-table table { min-width: 36rem; }
+#summary-measure { max-width: 20rem; }
+.summary-chart { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block: .8rem; }
+#summary-chart { width: min(15rem, 70vw); flex: none; }
+#summary-legend { list-style: none; padding: 0; margin: 0; min-width: 0; }
+#summary-legend li { display: flex; align-items: baseline; gap: .4rem; overflow-wrap: anywhere; }
+#summary-legend svg { width: .75rem; height: .75rem; flex: none; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; }
 .table-scroll th { position: sticky; top: 0; z-index: 1; }
 th, td { padding: .35rem .48rem; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
