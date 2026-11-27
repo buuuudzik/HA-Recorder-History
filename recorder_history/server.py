@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from database import DatabaseError, RequestError, from_options
 from jobs import History, JobCancelled, JobControl
-from recorder import ENTITY_ID, run
+from recorder import ENTITY_ID, OPERATIONS, run
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -40,7 +40,7 @@ class Server(ThreadingHTTPServer):
 
     def submit(self, payload):
         operation = payload.get("operation")
-        if operation not in ("report", "simplify", "remove"):
+        if operation not in OPERATIONS:
             raise RequestError("invalidOperation")
         with self.lock:
             now = time.monotonic()
@@ -64,6 +64,8 @@ class Server(ThreadingHTTPServer):
         try:
             job.check()
             result = run(self.backend, payload, self.secret, self.cleanup, job)
+            if result.get("queued"):
+                status = "queued"
             return result
         except JobCancelled:
             status, error = "cancelled", "jobCancelled"

@@ -106,7 +106,23 @@ const messages = {
     "entityHistoryTitle": "History for {entity}",
     "showEntityHistory": "Show entity history",
     "showAllHistory": "Show all operations",
-    "entityHistoryEmpty": "No saved operations for this entity."
+    "entityHistoryEmpty": "No saved operations for this entity.",
+    "queuePurge": "Submitting the purge to Recorder",
+    "purgeEntity": "Purge entity history",
+    "keepDays": "Days to retain",
+    "purgeHint": "Enter one entity. Use 0 to remove all available state history or enter the number of recent days to keep.",
+    "invalidKeepDays": "Enter a whole number from 0 to 365000 for days to retain.",
+    "purgeOneEntity": "Choose exactly one entity to purge.",
+    "purgeNoDates": "Set the number of days to retain in place of a custom date range.",
+    "purgePreviewNote": "The preview estimates state rows in the configured database. Home Assistant Recorder calculates the cutoff when it accepts the request and uses its active database. Check that both point to the same database. Long-term statistics are stored separately.",
+    "purgeUnavailable": "The Home Assistant Supervisor connection is unavailable.",
+    "purgeRequestFailed": "Could not confirm that Recorder accepted the request. Check Home Assistant before trying again.",
+    "confirmPurgeAll": "Permanently purge all currently recorded state history for {entity}?",
+    "confirmPurgeDays": "Permanently purge state history for {entity} while retaining the last {days} days?",
+    "purgeQueued": "Recorder accepted the purge request. It runs in the background, and the app cannot cancel it after submission.",
+    "purgeQueuedShort": "Queued in Recorder",
+    "purgeAll": "All recorded history",
+    "historyKeepDays": "Days to retain ({days})"
   },
   "pl": {
     "language": "Język",
@@ -213,6 +229,22 @@ const messages = {
     "entityHistoryTitle": "Historia encji {entity}",
     "showEntityHistory": "Pokaż historię encji",
     "showAllHistory": "Pokaż wszystkie operacje",
-    "entityHistoryEmpty": "Brak zapisanych operacji dla tej encji."
+    "entityHistoryEmpty": "Brak zapisanych operacji dla tej encji.",
+    "queuePurge": "Wysyłanie zlecenia do Recorder",
+    "purgeEntity": "Usuń historię encji",
+    "keepDays": "Liczba dni do zachowania",
+    "purgeHint": "Wpisz jedną encję. Podaj 0, aby usunąć całą dostępną historię stanów, lub liczbę ostatnich dni do zachowania.",
+    "invalidKeepDays": "Podaj całkowitą liczbę dni od 0 do 365000.",
+    "purgeOneEntity": "Wybierz dokładnie jedną encję do czyszczenia.",
+    "purgeNoDates": "Ustaw liczbę dni do zachowania. Ta operacja korzysta z progu względnego.",
+    "purgePreviewNote": "Podgląd szacuje liczbę wierszy stanów w skonfigurowanej bazie. Recorder wyliczy granicę czasu przy przyjęciu zlecenia i użyje własnej bazy. Sprawdź, czy obie konfiguracje wskazują tę samą bazę. Statystyki długoterminowe są przechowywane osobno.",
+    "purgeUnavailable": "Połączenie z Supervisorem Home Assistant jest niedostępne.",
+    "purgeRequestFailed": "Nie udało się potwierdzić przyjęcia zlecenia przez Recorder. Sprawdź Home Assistant przed ponowieniem.",
+    "confirmPurgeAll": "Trwale usunąć całą zapisaną historię stanów encji {entity}?",
+    "confirmPurgeDays": "Trwale usunąć starszą historię stanów encji {entity}, zachowując ostatnie {days} dni?",
+    "purgeQueued": "Recorder przyjął zlecenie czyszczenia. Wykona je w tle. Po wysłaniu panel nie może go anulować.",
+    "purgeQueuedShort": "Zlecono w Recorder",
+    "purgeAll": "Cała zapisana historia",
+    "historyKeepDays": "Dni do zachowania ({days})"
   }
 };

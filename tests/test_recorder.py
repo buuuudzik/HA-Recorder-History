@@ -1,13 +1,16 @@
 """Exercise byte accounting and cleanup against both Recorder backends."""
 
+import json
 import os
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from database import MariaDB, RequestError, SQLite
+from ha_recorder import queue_purge
 from jobs import History, JobCancelled, JobControl
 from recorder import run
 
@@ -86,6 +89,37 @@ class RecorderTest(unittest.TestCase):
             self.assertIsNone(rows[4]["old_state_id"])
             self.assertEqual(rows[6]["state"], "unavailable")
 
+    def verify_purge(self, backend):
+        selected = {"operation": "purge", "entities": "sensor.test"}
+        with patch("recorder.time.time", return_value=86406), patch("recorder.queue_purge") as queue:
+            one_day = {**selected, "keep_days": 1}
+            preview = run(backend, one_day, b"test-key", True)
+            self.assertEqual(preview["candidates"], 5)
+            self.assertEqual(preview["entries"], 9)
+            all_days = {**selected, "keep_days": 0}
+            all_preview = run(backend, all_days, b"test-key", True)
+            self.assertEqual(all_preview["candidates"], 9)
+            queue.assert_not_called()
+
+            for invalid in (
+                {**selected, "entities": "", "keep_days": 0},
+                {**selected, "entities": "sensor.test,sensor.other", "keep_days": 0},
+                {**selected, "entities": "sensor.*", "keep_days": 0},
+                {**selected, "keep_days": -1},
+                {**selected, "keep_days": True},
+                {**all_days, "start": 1},
+                {**all_days, "token": preview["token"]},
+                {**one_day, "entities": "sensor.other", "token": preview["token"]},
+            ):
+                with self.assertRaises(RequestError):
+                    run(backend, invalid, b"test-key", True)
+            with self.assertRaises(RequestError):
+                run(backend, {**one_day, "token": preview["token"]}, b"test-key", False)
+            queue.assert_not_called()
+            self.assertEqual(run(backend, {**one_day, "token": preview["token"]}, b"test-key", True),
+                             {"queued": True})
+            queue.assert_called_once_with("sensor.test", 1)
+
     def verify_cancel(self, backend, slow_query):
         job = JobControl("cancel-test", "remove", True, backend.name)
         ready = threading.Event()
@@ -120,6 +154,7 @@ class RecorderTest(unittest.TestCase):
                 WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 1000000000)
                 SELECT SUM(x) FROM n
             """)
+            self.verify_purge(backend)
             self.verify_backend(backend)
 
     @unittest.skipUnless(os.environ.get("RECORDER_TEST_MARIADB_PORT"), "MariaDB test service is unavailable")
@@ -142,6 +177,7 @@ class RecorderTest(unittest.TestCase):
             connection.commit()
         backend = MariaDB(options)
         self.verify_cancel(backend, "SELECT SLEEP(30)")
+        self.verify_purge(backend)
         self.verify_backend(backend)
 
     def test_persistent_history(self):
@@ -196,3 +232,12 @@ class RecorderTest(unittest.TestCase):
                 self.assertEqual(db.execute(
                     "SELECT COUNT(*) FROM history_entities WHERE history_id = 'all'"
                 ).fetchone()[0], 0)
+
+    def test_purge_service_uses_literal_entity_match(self):
+        with patch.dict(os.environ, {"SUPERVISOR_TOKEN": "test-token"}):
+            with patch("ha_recorder.urlopen") as request:
+                queue_purge("group.example", 0)
+        sent = request.call_args.args[0]
+        self.assertTrue(sent.full_url.endswith("/api/services/recorder/purge_entities"))
+        self.assertEqual(json.loads(sent.data), {"entity_globs": ["group.example"], "keep_days": 0})
+        self.assertEqual(sent.get_header("Authorization"), "Bearer test-token")

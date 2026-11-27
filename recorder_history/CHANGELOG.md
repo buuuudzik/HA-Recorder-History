@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.5.0
+
+- Purge one entity’s state history or retain the last N days using Home Assistant Recorder.
+- Usuwanie historii stanów jednej encji z opcją zachowania ostatnich N dni.
+
 ## 0.4.1
 
 - Suggest saved operations when a single entity is entered.

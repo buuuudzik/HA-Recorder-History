@@ -5,11 +5,13 @@ import hmac
 import json
 import re
 import struct
+import time
 from contextlib import nullcontext
 from decimal import Decimal, InvalidOperation, localcontext
 from tempfile import SpooledTemporaryFile
 
 from database import RequestError
+from ha_recorder import queue_purge
 
 FROM_STATES = """
     FROM states s
@@ -21,6 +23,7 @@ STATE_BYTES = """32 + COALESCE(length(CAST(s.state AS {byte_cast})), 0)
     + COALESCE(length(s.context_parent_id_bin), 0)
     + COALESCE(length(CAST(s.attributes AS {byte_cast})), 0)"""
 ATTR_BYTES = "COALESCE(length(CAST(a.shared_attrs AS {byte_cast})), 0)"
+OPERATIONS = ("report", "simplify", "remove", "purge")
 ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 
 
@@ -190,12 +193,60 @@ def delete_candidates(db, candidates, control):
     return deleted
 
 
+def purge_entity(backend, entity, data, secret, control):
+    days = data.get("keep_days")
+    if type(days) is not int or not 0 <= days <= 365000:
+        raise RequestError("invalidKeepDays")
+
+    now = int(time.time())
+
+    def signature(issued):
+        scope = [backend.identity(), "purge", entity, days, issued]
+        return hmac.new(secret, json.dumps(scope).encode(), hashlib.sha256).hexdigest()
+
+    if "token" in data:
+        token = data["token"]
+        issued, _, digest = token.partition(".") if isinstance(token, str) else ("", "", "")
+        if (not re.fullmatch(r"[0-9]{1,12}", issued)
+                or not 0 <= now - int(issued) <= 900
+                or not hmac.compare_digest(digest.encode(), signature(int(issued)).encode())):
+            raise RequestError("stalePreview")
+        if control:
+            control.finish()
+        with control.phase("queuePurge") if control else nullcontext():
+            queue_purge(entity, days)
+        return {"queued": True}
+
+    cutoff = now - days * 86400
+    state_bytes = STATE_BYTES.format(byte_cast=backend.byte_cast)
+    with backend.transaction(write=False, control=control) as db:
+        with control.phase("queryScan") if control else nullcontext():
+            rows, _ = db.execute(f"""
+                SELECT COUNT(*) AS entries,
+                    SUM(CASE WHEN s.last_updated_ts < ? THEN 1 ELSE 0 END) AS candidates,
+                    SUM(CASE WHEN s.last_updated_ts < ? THEN {state_bytes} ELSE 0 END) AS bytes
+                FROM states s JOIN states_meta m USING (metadata_id)
+                WHERE m.entity_id = ?
+            """, (cutoff, cutoff, entity))
+    row = rows[0]
+    entries, candidates = row["entries"], int(row["candidates"] or 0)
+    count = {"entity": entity, "entries": entries, "candidates": candidates, "bytes": int(row["bytes"] or 0)}
+    return {**count, "percent": 100 * candidates / entries if entries else 0,
+            "entities": [count], "sample": [], "token": f"{now}.{signature(now)}"}
+
+
 def run(backend, data, secret, cleanup_enabled, control=None):
     conditions, params, entities = parse_scope(data)
     operation = data.get("operation")
     apply = "token" in data
-    if apply and (not cleanup_enabled or operation not in ("simplify", "remove")):
+    if apply and (not cleanup_enabled or operation not in ("simplify", "remove", "purge")):
         raise RequestError("cleanupForbidden")
+    if operation == "purge":
+        if len(entities) != 1:
+            raise RequestError("purgeOneEntity")
+        if conditions:
+            raise RequestError("purgeNoDates")
+        return purge_entity(backend, entities[0], data, secret, control)
     spool = SpooledTemporaryFile(max_size=1024 * 1024) if apply else nullcontext()
     with spool as candidates, backend.transaction(write=apply, control=control) as db:
         if operation == "report":

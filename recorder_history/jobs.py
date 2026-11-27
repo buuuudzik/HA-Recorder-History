@@ -133,6 +133,9 @@ class History:
     def start(self, job, payload):
         scope = {key: payload[key] for key in ("entities", "delta", "state")
                  if isinstance(payload.get(key), str)}
+        days = payload.get("keep_days")
+        if type(days) is int and 0 <= days <= 365000:
+            scope["keep_days"] = days
         for key in ("start", "end"):
             value = payload.get(key)
             if type(value) in (int, float) and -62135596800 <= value <= 253402300799 and math.isfinite(value):

@@ -1,5 +1,5 @@
 name: Recorder History
-version: "0.4.1"
+version: "0.5.0"
 slug: recorder_history
 description: Report, analyze, and clean up Home Assistant Recorder history
 arch:
@@ -7,6 +7,7 @@ arch:
   - aarch64
 init: false
 ingress: true
+homeassistant_api: true
 panel_title: Recorder History
 panel_icon: mdi:database-search
 panel_admin: true

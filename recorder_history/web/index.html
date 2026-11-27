@@ -29,7 +29,7 @@
         <label for="entities" data-i18n="entityIds">Entity IDs</label>
         <textarea id="entities" rows="3" placeholder="sensor.temperature&#10;sensor.humidity"></textarea>
         <p class="hint" data-i18n="entitiesHint">Separate IDs with commas or new lines. Leave blank to report on all entities.</p>
-        <div class="grid">
+        <div class="grid" id="date-settings">
           <label><span data-i18n="from">From</span> <input type="datetime-local" id="start"></label>
           <label><span data-i18n="to">To</span> <input type="datetime-local" id="end"></label>
         </div>
@@ -42,6 +42,7 @@
           <option value="report" data-i18n="sizeReport">Size report</option>
           <option value="simplify" data-i18n="simplify">Variation and duplicate analysis</option>
           <option value="remove" data-i18n="removeState">Remove a specific state</option>
+          <option value="purge" data-i18n="purgeEntity">Purge entity history</option>
         </select>
         <div id="delta-settings" hidden>
           <label for="delta" data-i18n="delta">Maximum deviation (delta)</label>
@@ -52,6 +53,11 @@
           <label for="state" data-i18n="exactState">Exact state value</label>
           <input id="state" maxlength="255" value="unavailable">
           <p class="hint" data-i18n="caseHint">Case and spaces matter.</p>
+        </div>
+        <div id="purge-settings" hidden>
+          <label for="keep-days" data-i18n="keepDays">Days to retain</label>
+          <input id="keep-days" type="number" min="0" max="365000" step="1" value="30">
+          <p class="hint" data-i18n="purgeHint">Enter one entity. Use 0 to remove all available state history or enter the number of recent days to keep.</p>
         </div>
         <button id="submit" type="submit" data-i18n="generate">Generate report</button>
       </section>

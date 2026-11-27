@@ -52,3 +52,7 @@ Panel zapisuje raporty rozmiaru, analizy duplikatów, podglądy usuwania stanów
 W trakcie pracy panel pokazuje bieżący etap i czas od rozpoczęcia. **Przerwij operację** działa przed zatwierdzeniem transakcji. W MariaDB aplikacja kończy własną sesję zadania, co wycofuje niezapisane zmiany. Log aplikacji zawiera identyfikator zadania, kolejność etapów, czasy i status końcowy.
 
 Po wpisaniu jednej encji panel podpowiada zapisane operacje, które jej dotyczyły. Obejmuje to raporty zbiorcze, w których encja wystąpiła w wynikach. Przycisk **Pokaż wszystkie operacje** przywraca pełną historię.
+
+## Usuwanie historii encji
+
+Wybierz **Usuń historię encji** i wpisz dokładnie jeden identyfikator. Podaj **0** dla całej zapisanej historii stanów albo liczbę ostatnich dni do zachowania. Po podglądzie i potwierdzeniu Recorder przyjmuje zlecenie przez `recorder.purge_entities` i wykonuje je w tle. Recorder używa własnej konfiguracji bazy, więc sprawdź, czy panel odczytuje tę samą bazę. Wysłanego zlecenia panel nie może przerwać. Operacja jest jednorazowa, a Recorder nadal zbiera nowe dane i przechowuje statystyki długoterminowe osobno.

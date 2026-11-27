@@ -50,3 +50,7 @@ The dashboard saves size reports, duplicate analyses, state removal previews, an
 While an operation runs, the dashboard shows its stage and elapsed time. **Cancel operation** is available before the transaction commits. On MariaDB the app terminates its own job session, which rolls back uncommitted changes. The app log records the job ID, stages, timings, and final status.
 
 Enter one entity to find saved operations involving it. The list includes reports covering multiple entities if the entity appears in their results. Select **Show all operations** to return to the full history.
+
+## Purging entity history
+
+Choose **Purge entity history** and enter exactly one entity ID. Use **0** for all recorded state history or enter the number of recent days to retain. After preview and confirmation, the app submits `recorder.purge_entities` and Recorder runs it in the background against its active database. Make sure the dashboard reads that same database. The dashboard cannot cancel a submitted purge. The operation runs once, and Recorder continues collecting new data. Long-term statistics are stored separately.

@@ -76,6 +76,10 @@ function showOperation() {
   const operation = $("operation").value;
   $("delta-settings").hidden = operation !== "simplify";
   $("state-settings").hidden = operation !== "remove";
+  $("purge-settings").hidden = operation !== "purge";
+  $("keep-days").required = operation === "purge";
+  $("date-settings").hidden = operation === "purge";
+  $("time-info").hidden = operation === "purge";
   $("entities").setAttribute("aria-required", String(operation !== "report"));
   $("submit").textContent = operation === "report" ? t("generate") : t("preview");
 }
@@ -86,8 +90,12 @@ function dateValue(id) {
 }
 
 function readForm() {
+  const operation = $("operation").value;
+  if (operation === "purge") {
+    return { operation, entities: $("entities").value, keep_days: $("keep-days").valueAsNumber };
+  }
   return {
-    operation: $("operation").value,
+    operation,
     entities: $("entities").value,
     start: dateValue("start"),
     end: dateValue("end"),
@@ -155,7 +163,7 @@ function render({ payload, result, cleanup, archived }) {
   $("result-title").textContent = isReport ? t("historyReport") : t("deletePreview");
   $("result-note").textContent = isReport
     ? t("reportNote")
-    : t("previewNote");
+    : t(payload.operation === "purge" ? "purgePreviewNote" : "previewNote");
   $("sample").replaceChildren();
   if (isReport) {
     metrics([[t("entries"), num.format(result.entries)], [t("logicalSize"), bytes(result.logical_bytes)],
@@ -229,7 +237,11 @@ form.addEventListener("submit", async (event) => {
 
 $("delete").addEventListener("click", () => {
   if (!view?.result.token || busy) return;
-  $("confirm-note").textContent = t("confirmCount", { count: view.result.candidates });
+  const { payload, result } = view;
+  $("confirm-note").textContent = payload.operation === "purge"
+    ? t(payload.keep_days === 0 ? "confirmPurgeAll" : "confirmPurgeDays",
+      { entity: result.entity, days: payload.keep_days })
+    : t("confirmCount", { count: result.candidates });
   $("confirm").returnValue = "cancel";
   $("confirm").showModal();
 });
@@ -242,7 +254,8 @@ $("confirm").addEventListener("close", async () => {
   setStatus("deleting");
   try {
     const applied = await run({ ...payload, token: result.token });
-    setStatus("deleted", { count: applied.deleted });
+    if (applied.queued) setStatus("purgeQueued");
+    else setStatus("deleted", { count: applied.deleted });
   } catch (error) {
     showError(error);
   } finally {
@@ -261,9 +274,9 @@ $("language").addEventListener("change", (event) => {
   }
 });
 
-const operationKeys = { report: "sizeReport", simplify: "simplify", remove: "removeState" };
+const operationKeys = { report: "sizeReport", simplify: "simplify", remove: "removeState", purge: "purgeEntity" };
 const statusKeys = { running: "historyRunning", completed: "historyCompleted", failed: "historyFailed",
-  cancelled: "jobCancelled", interrupted: "historyInterrupted" };
+  queued: "purgeQueuedShort", cancelled: "jobCancelled", interrupted: "historyInterrupted" };
 let active;
 let activeError;
 let history = [];
@@ -388,9 +401,13 @@ function renderHistoryDetail() {
   ];
   if (entry.operation === "simplify") scopeItems.push(t("historyDelta", { delta: scope.delta ?? "—" }));
   if (entry.operation === "remove") scopeItems.push(t("historyState", { state: scope.state ?? "—" }));
+  if (entry.operation === "purge") {
+    scopeItems.splice(1, 1, t(scope.keep_days === 0 ? "purgeAll" : "historyKeepDays", { days: scope.keep_days ?? "—" }));
+  }
   $("history-scope").textContent = scopeItems.join(" · ");
   $("history-outcome").textContent = entry.error ? t(entry.error, { detail: entry.detail })
-    : entry.applying && entry.result ? t("deleted", { count: entry.result.deleted })
+    : entry.result?.queued ? t("purgeQueued")
+      : entry.applying && entry.result ? t("deleted", { count: entry.result.deleted })
       : t(statusKeys[entry.status]);
 }
 
