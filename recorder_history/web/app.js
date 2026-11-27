@@ -268,6 +268,9 @@ let active;
 let activeError;
 let history = [];
 let historyOffset = 0;
+let enteredEntity;
+let showAllHistory = false;
+let historyFilterTimer;
 let historyMore = false;
 let historyError;
 let historyLoaded = false;
@@ -347,8 +350,13 @@ function historyButton(key, action, className) {
 }
 
 function renderHistory() {
+  const entity = showAllHistory ? undefined : enteredEntity;
+  $("history-title").textContent = entity ? t("entityHistoryTitle", { entity }) : t("historyTitle");
+  $("toggle-history-filter").hidden = !enteredEntity;
+  $("toggle-history-filter").textContent = t(showAllHistory ? "showEntityHistory" : "showAllHistory");
   $("history-status").textContent = historyError ? t(historyError)
-    : !historyLoaded ? t("historyLoading") : history.length ? "" : t("historyEmpty");
+    : !historyLoaded ? t("historyLoading") : history.length ? ""
+      : t(entity ? "entityHistoryEmpty" : "historyEmpty");
   $("newer-history").hidden = historyOffset === 0;
   $("older-history").hidden = !historyMore;
   $("history-table").replaceChildren();
@@ -386,10 +394,36 @@ function renderHistoryDetail() {
       : t(statusKeys[entry.status]);
 }
 
+function resetHistoryFilter() {
+  historyRequest++;
+  history = [];
+  historyOffset = 0;
+  historyMore = false;
+  historyLoaded = false;
+  historyError = undefined;
+  selectedHistory = undefined;
+  if (view?.archived) invalidate();
+  renderHistory();
+}
+
+function updateEntityHistory() {
+  const entities = [...new Set($("entities").value.trim().split(/[\s,]+/))];
+  const entity = entities.length === 1 && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(entities[0])
+    ? entities[0] : undefined;
+  if (entity === enteredEntity) return;
+  enteredEntity = entity;
+  showAllHistory = false;
+  resetHistoryFilter();
+  clearTimeout(historyFilterTimer);
+  historyFilterTimer = setTimeout(() => refreshHistory(), 250);
+}
+
 async function refreshHistory(offset = historyOffset) {
   const request = ++historyRequest;
   try {
-    const page = await jsonResponse(await fetch(`./api/history?offset=${offset}`));
+    const params = new URLSearchParams({ offset });
+    if (enteredEntity && !showAllHistory) params.set("entity", enteredEntity);
+    const page = await jsonResponse(await fetch(`./api/history?${params}`));
     if (request !== historyRequest) return;
     if (!page.entries.length && offset) {
       return refreshHistory(Math.max(0, offset - 50));
@@ -407,8 +441,11 @@ async function refreshHistory(offset = historyOffset) {
 }
 
 async function openHistory(id) {
+  const entity = enteredEntity;
+  const all = showAllHistory;
   try {
     const entry = await jsonResponse(await fetch(`./api/history/${encodeURIComponent(id)}`));
+    if (entity !== enteredEntity || all !== showAllHistory) return;
     selectedHistory = entry;
     historyError = undefined;
     if (!busy) {
@@ -440,11 +477,20 @@ async function removeHistory(id, button) {
   }
 }
 
+$("entities").addEventListener("input", updateEntityHistory);
+$("toggle-history-filter").addEventListener("click", () => {
+  showAllHistory = !showAllHistory;
+  clearTimeout(historyFilterTimer);
+  resetHistoryFilter();
+  refreshHistory();
+});
+
 $("refresh-history").addEventListener("click", () => refreshHistory());
 $("newer-history").addEventListener("click", () => refreshHistory(Math.max(0, historyOffset - 50)));
 $("older-history").addEventListener("click", () => refreshHistory(historyOffset + 50));
 
 applyLanguage(savedLanguage());
-refreshHistory();
+updateEntityHistory();
+if (!enteredEntity) refreshHistory();
 refreshActive();
 setInterval(refreshActive, 2000);

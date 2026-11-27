@@ -78,7 +78,10 @@
     <section id="history-section" aria-labelledby="history-title">
       <div class="section-heading">
         <h2 id="history-title" data-i18n="historyTitle">Operation history</h2>
-        <button id="refresh-history" type="button" data-i18n="refreshHistory">Refresh</button>
+        <div class="history-actions">
+          <button id="toggle-history-filter" type="button" hidden>Show all operations</button>
+          <button id="refresh-history" type="button" data-i18n="refreshHistory">Refresh</button>
+        </div>
       </div>
       <p id="history-status" role="status"></p>
       <div id="history-table" class="table-scroll"></div>

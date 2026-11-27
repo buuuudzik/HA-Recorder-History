@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from database import DatabaseError, RequestError, from_options
 from jobs import History, JobCancelled, JobControl
-from recorder import run
+from recorder import ENTITY_ID, run
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -136,11 +136,16 @@ class Handler(BaseHTTPRequestHandler):
     def history_result(self, path, query):
         try:
             if path == "/api/history":
-                raw = parse_qs(query).get("offset", ["0"])[0]
+                params = parse_qs(query)
+                raw = params.get("offset", ["0"])[0]
+                entity = params.get("entity", [None])[0]
                 if not raw.isascii() or not raw.isdecimal() or len(raw) > 9:
                     self.send_json(400, {"error": "invalidData"})
                     return
-                self.send_json(200, self.server.history.list(int(raw)))
+                if entity is not None and not ENTITY_ID.fullmatch(entity):
+                    self.send_json(400, {"error": "invalidEntities"})
+                    return
+                self.send_json(200, self.server.history.list(int(raw), entity))
             else:
                 entry = self.server.history.get(path.removeprefix("/api/history/"))
                 if entry:

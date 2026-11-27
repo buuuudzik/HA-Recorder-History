@@ -8,6 +8,8 @@ import threading
 import time
 from contextlib import closing, contextmanager
 
+from recorder import ENTITY_ID, split_entity_ids
+
 
 class JobCancelled(Exception):
     pass
@@ -84,6 +86,7 @@ class History:
     def __init__(self, path):
         self.path = path
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS history (
                     id TEXT PRIMARY KEY, started REAL NOT NULL, finished REAL,
@@ -93,6 +96,21 @@ class History:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS history_by_time ON history(started DESC, id DESC)")
+            if db.execute("PRAGMA user_version").fetchone()[0] < 1:
+                db.execute("""
+                    CREATE TABLE history_entities (
+                        entity TEXT NOT NULL,
+                        history_id TEXT NOT NULL REFERENCES history(id) ON DELETE CASCADE,
+                        PRIMARY KEY (entity, history_id)
+                    ) WITHOUT ROWID
+                """)
+                db.execute("CREATE INDEX history_entities_by_job ON history_entities(history_id)")
+                for row in db.execute("SELECT id, scope, result FROM history"):
+                    scope = json.loads(row["scope"])
+                    self.index_entities(db, row["id"], split_entity_ids(scope.get("entities", "")))
+                    if row["result"] is not None:
+                        self.index_result(db, row["id"], json.loads(row["result"]))
+                db.execute("PRAGMA user_version = 1")
             db.execute("""
                 UPDATE history SET status = 'interrupted', finished = ? WHERE status = 'running'
             """, (time.time(),))
@@ -101,7 +119,16 @@ class History:
     def connect(self):
         with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
             yield db
+
+    @staticmethod
+    def index_entities(db, job_id, entities):
+        db.executemany("INSERT OR IGNORE INTO history_entities VALUES (?, ?)",
+                       ((entity, job_id) for entity in entities if ENTITY_ID.fullmatch(entity)))
+
+    def index_result(self, db, job_id, saved):
+        self.index_entities(db, job_id, (item["entity"] for item in saved.get("entities", [])))
 
     def start(self, job, payload):
         scope = {key: payload[key] for key in ("entities", "delta", "state")
@@ -115,6 +142,7 @@ class History:
                 INSERT INTO history (id, started, operation, applying, backend, scope, status)
                 VALUES (?, ?, ?, ?, ?, ?, 'running')
             """, (job.id, job.started, job.operation, job.applying, job.backend, json.dumps(scope)))
+            self.index_entities(db, job.id, split_entity_ids(scope.get("entities", "")))
 
     def end(self, job_id, status, result=None, error=None, detail=None):
         saved = None if result is None else {key: value for key, value in result.items() if key != "token"}
@@ -122,13 +150,18 @@ class History:
             db.execute("""
                 UPDATE history SET finished = ?, status = ?, result = ?, error = ?, detail = ? WHERE id = ?
             """, (time.time(), status, None if saved is None else json.dumps(saved), error, detail, job_id))
+            if saved is not None:
+                self.index_result(db, job_id, saved)
 
-    def list(self, offset):
+    def list(self, offset, entity=None):
         with self.connect() as db:
-            rows = db.execute("""
-                SELECT id, started, finished, operation, applying, backend, scope, status
-                FROM history ORDER BY started DESC, id DESC LIMIT 51 OFFSET ?
-            """, (offset,)).fetchall()
+            entity_join = ("JOIN history_entities e ON e.history_id = h.id AND e.entity = ?"
+                           if entity is not None else "")
+            params = (entity, offset) if entity is not None else (offset,)
+            rows = db.execute(f"""
+                SELECT h.id, h.started, h.finished, h.operation, h.applying, h.backend, h.scope, h.status
+                FROM history h {entity_join} ORDER BY h.started DESC, h.id DESC LIMIT 51 OFFSET ?
+            """, params).fetchall()
         return {"entries": [self.decode(row) for row in rows[:50]], "more": len(rows) > 50}
 
     def get(self, job_id):

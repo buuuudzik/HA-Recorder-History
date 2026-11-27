@@ -163,3 +163,36 @@ class RecorderTest(unittest.TestCase):
             self.assertTrue(history.delete("simplify"))
             self.assertIsNone(history.get("simplify"))
             self.assertIsNotNone(history.get("report"))
+
+    def test_history_suggestions_index_new_and_existing_operations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report-history.sqlite3"
+            history = History(path)
+            multi = JobControl("multi", "simplify", False, "SQLite")
+            history.start(multi, {"entities": "sensor.exact, sensor.second"})
+            history.end(multi.id, "completed", {"candidates": 2})
+            all_entities = JobControl("all", "report", False, "SQLite")
+            history.start(all_entities, {})
+            history.end(all_entities.id, "completed", {"entities": [{"entity": "sensor.exact"}]})
+            other = JobControl("other", "remove", True, "SQLite")
+            history.start(other, {"entities": "sensor.exact_long"})
+            history.end(other.id, "completed", {"deleted": 1})
+
+            def picks(entity):
+                return {entry["id"] for entry in history.list(0, entity)["entries"]}
+
+            self.assertEqual(picks("sensor.exact"), {"all", "multi"})
+            self.assertEqual(picks("sensor.exact_long"), {"other"})
+            self.assertEqual(picks("sensor.missing"), set())
+
+            with history.connect() as db:
+                db.execute("DROP TABLE history_entities")
+                db.execute("PRAGMA user_version = 0")
+            history = History(path)
+            self.assertEqual(picks("sensor.exact"), {"all", "multi"})
+            self.assertTrue(history.delete("all"))
+            self.assertEqual(picks("sensor.exact"), {"multi"})
+            with history.connect() as db:
+                self.assertEqual(db.execute(
+                    "SELECT COUNT(*) FROM history_entities WHERE history_id = 'all'"
+                ).fetchone()[0], 0)

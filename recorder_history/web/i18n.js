@@ -102,7 +102,11 @@ const messages = {
     "historyAllEntities": "All",
     "historyDateScope": "Date range ({start} → {end})",
     "historyDelta": "Delta ({delta})",
-    "historyState": "State ({state})"
+    "historyState": "State ({state})",
+    "entityHistoryTitle": "History for {entity}",
+    "showEntityHistory": "Show entity history",
+    "showAllHistory": "Show all operations",
+    "entityHistoryEmpty": "No saved operations for this entity."
   },
   "pl": {
     "language": "Język",
@@ -205,6 +209,10 @@ const messages = {
     "historyAllEntities": "Wszystkie",
     "historyDateScope": "Zakres dat ({start} → {end})",
     "historyDelta": "Delta ({delta})",
-    "historyState": "Stan ({state})"
+    "historyState": "Stan ({state})",
+    "entityHistoryTitle": "Historia encji {entity}",
+    "showEntityHistory": "Pokaż historię encji",
+    "showAllHistory": "Pokaż wszystkie operacje",
+    "entityHistoryEmpty": "Brak zapisanych operacji dla tej encji."
   }
 };

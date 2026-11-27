@@ -50,3 +50,5 @@ Ponowna weryfikacja i usunięcie mogą opóźnić zapisy Recorder przy dużym za
 Panel zapisuje raporty rozmiaru, analizy duplikatów, podglądy usuwania stanów i wykonane czyszczenia. Historia pokazuje zakres, czas, wynik lub przyczynę niepowodzenia. Przycisk **Usuń z historii** usuwa wyłącznie zapis operacji z danych aplikacji. Historia pozostaje dostępna po restarcie. Aby wykonać czyszczenie na podstawie zapisanego wyniku, uruchom świeży podgląd.
 
 W trakcie pracy panel pokazuje bieżący etap i czas od rozpoczęcia. **Przerwij operację** działa przed zatwierdzeniem transakcji. W MariaDB aplikacja kończy własną sesję zadania, co wycofuje niezapisane zmiany. Log aplikacji zawiera identyfikator zadania, kolejność etapów, czasy i status końcowy.
+
+Po wpisaniu jednej encji panel podpowiada zapisane operacje, które jej dotyczyły. Obejmuje to raporty zbiorcze, w których encja wystąpiła w wynikach. Przycisk **Pokaż wszystkie operacje** przywraca pełną historię.

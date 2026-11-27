@@ -48,3 +48,5 @@ Rechecking and deleting a large range can delay Recorder writes. Begin with one 
 The dashboard saves size reports, duplicate analyses, state removal previews, and cleanup runs. History shows the scope, timing, result, or failure reason. **Remove from history** deletes the saved operation from the app’s data. History survives restarts. Generate a fresh preview to apply a cleanup shown in history.
 
 While an operation runs, the dashboard shows its stage and elapsed time. **Cancel operation** is available before the transaction commits. On MariaDB the app terminates its own job session, which rolls back uncommitted changes. The app log records the job ID, stages, timings, and final status.
+
+Enter one entity to find saved operations involving it. The list includes reports covering multiple entities if the entity appears in their results. Select **Show all operations** to return to the full history.

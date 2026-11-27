@@ -24,11 +24,16 @@ ATTR_BYTES = "COALESCE(length(CAST(a.shared_attrs AS {byte_cast})), 0)"
 ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 
 
+def split_entity_ids(value):
+    value = value.strip()
+    return set(re.split(r"[\s,]+", value)) if value else set()
+
+
 def parse_scope(data):
     entities = data.get("entities", "")
     if not isinstance(entities, str):
         raise RequestError("invalidEntityInput")
-    entities = sorted(set(re.split(r"[\s,]+", entities.strip()))) if entities.strip() else []
+    entities = sorted(split_entity_ids(entities))
     if len(entities) > 500 or any(not ENTITY_ID.fullmatch(item) for item in entities):
         raise RequestError("invalidEntities")
     conditions, params = [], []

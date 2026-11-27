@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.4.1
+
+- Suggest saved operations when a single entity is entered.
+- Podpowiedzi zapisanych operacji po wpisaniu jednej encji.
+
 ## 0.4.0
 
 - Saved operation history with previews, statuses, and manual removal.
