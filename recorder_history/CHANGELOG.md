@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.7.1
+
+- Add a medium size mark and show size marks with one, two, or three filled bars.
+- Oznaczenie średniej encji i ikony z jednym, dwoma lub trzema wypełnionymi słupkami.
+
 ## 0.7.0
 
 - Maintenance tab with Recorder repack, automatic disk preflight, and backup confirmation.

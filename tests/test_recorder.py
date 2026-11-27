@@ -196,6 +196,11 @@ class RecorderTest(unittest.TestCase):
                              ["sensor.test"])
             inventory.set_mark("sensor.test", "small")
             self.assertEqual(inventory.list("", False, 0, "entity", "large")["entities"], [])
+            inventory.set_mark("sensor.test", "medium")
+            self.assertEqual(inventory.list("", False, 0, "entity")["medium"], 1)
+            self.assertEqual([row["entity"] for row in inventory.list("", False, 0, "entity", "medium")["entities"]],
+                             ["sensor.test"])
+            self.assertEqual(inventory.list("", False, 0, "entity", "large")["entities"], [])
             inventory.set_mark("sensor.test", "large")
             self.assertEqual(start("single", "sensor.test", baseline=True)["scanned"], 1)
             with backend.transaction(write=True) as db:

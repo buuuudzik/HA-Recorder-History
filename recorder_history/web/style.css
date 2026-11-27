@@ -16,6 +16,8 @@
   --danger-soft: #fbe9eb;
   --small-ink: #17428b;
   --small-soft: #e4edff;
+  --medium-ink: #12624e;
+  --medium-soft: #ddf3e8;
   --large-ink: #794300;
   --large-soft: #ffedc6;
   --shadow: 0 1px 2px #172e3209, 0 6px 22px #172e3206;
@@ -38,6 +40,8 @@
     --danger-soft: #4f2c33;
     --small-ink: #b7d2ff;
     --small-soft: #243d64;
+    --medium-ink: #9ce0c1;
+    --medium-soft: #23493c;
     --large-ink: #ffda99;
     --large-soft: #533c21;
     --shadow: 0 1px 2px #0002;
@@ -199,7 +203,7 @@ dialog::backdrop { background: #06171999; }
   #inventory-table table, #history-table table, #inventory-table tbody, #history-table tbody { display: block; }
   #inventory-table thead, #history-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #inventory-table tr, #history-table tr { display: grid; gap: .17rem .5rem; align-items: center; border-bottom: 1px solid var(--line); padding: .45rem 0; }
-  #inventory-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(10.2rem, 1fr); }
+  #inventory-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(12.9rem, 1fr); }
   #history-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
   #inventory-table td, #history-table td { border: 0; padding: 0; }
   #inventory-table tbody, #history-table tbody { padding-inline: .5rem; }
@@ -216,6 +220,9 @@ dialog::backdrop { background: #06171999; }
 @media (max-width: 630px) {
   .inventory-filters { grid-template-columns: minmax(0, 1fr) auto; }
   #inventory-search { grid-column: 1 / -1; }
+  #inventory-table tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #inventory-table td:first-child { grid-column: 1 / -1; }
+  #inventory-table td:last-child { grid-column: 1 / -1; grid-row: 2; }
   .checkbox-label { grid-column: 1 / -1; white-space: nowrap; }
 }
 @media (max-width: 385px) {
@@ -265,6 +272,7 @@ dialog::backdrop { background: #06171999; }
 #inventory-next-entity { margin: .15rem 0 0; overflow-wrap: anywhere; }
 
 [data-size-mark="small"] { --mark-ink: var(--small-ink); --mark-soft: var(--small-soft); }
+[data-size-mark="medium"] { --mark-ink: var(--medium-ink); --mark-soft: var(--medium-soft); }
 [data-size-mark="large"] { --mark-ink: var(--large-ink); --mark-soft: var(--large-soft); }
 .size-badge, #inventory-table .icon-button[data-size-mark][aria-pressed="true"] {
   color: var(--mark-ink);

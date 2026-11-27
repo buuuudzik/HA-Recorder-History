@@ -155,7 +155,7 @@ const messages = {
     "inventoryProgress": "Analyzed {done} of {total} · {entity}",
     "inventoryMeasured": "Measured",
     "inventoryPending": "To analyze",
-    "inventoryTotals": "Entities ({total}) · To analyze ({pending}) · Small ({small}) · Very large ({large})",
+    "inventoryTotals": "Entities ({total}) · To analyze ({pending}) · Small ({small}) · Medium ({medium}) · Very large ({large})",
     "inventoryFinished": "Analyzed ({scanned}) · New ({discovered})",
     "inventoryEmpty": "Scan Recorder or find new entities to populate this list.",
     "inventoryNoResults": "No entities match these filters.",
@@ -215,7 +215,11 @@ const messages = {
     "repackStart": "Queue repack",
     "repackConfirmationRequired": "Confirm the backup and active database before submitting.",
     "invalidRepackDays": "Enter a whole number from 1 to 365000 for days to retain.",
-    "repackQueued": "Recorder accepted the repack. It runs in the background."
+    "repackQueued": "Recorder accepted the repack. It runs in the background.",
+    "markMedium": "Mark as medium",
+    "unmarkMedium": "Remove medium mark",
+    "onlyMedium": "Only medium",
+    "mediumSizeBadge": "Medium"
   },
   "pl": {
     "language": "Język",
@@ -371,7 +375,7 @@ const messages = {
     "inventoryProgress": "Przeanalizowano {done} z {total} · {entity}",
     "inventoryMeasured": "Pomiar",
     "inventoryPending": "Do analizy",
-    "inventoryTotals": "Encje ({total}) · Do analizy ({pending}) · Małe ({small}) · Bardzo duże ({large})",
+    "inventoryTotals": "Encje ({total}) · Do analizy ({pending}) · Małe ({small}) · Średnie ({medium}) · Bardzo duże ({large})",
     "inventoryFinished": "Przeanalizowano ({scanned}) · Nowe ({discovered})",
     "inventoryEmpty": "Przeanalizuj historię lub wyszukaj nowe encje, aby wypełnić wykaz.",
     "inventoryNoResults": "Brak encji pasujących do filtrów.",
@@ -431,6 +435,10 @@ const messages = {
     "repackStart": "Zleć repack",
     "repackConfirmationRequired": "Przed wysłaniem potwierdź posiadanie kopii zapasowej i zgodność aktywnej bazy.",
     "invalidRepackDays": "Podaj całkowitą liczbę dni od 1 do 365000.",
-    "repackQueued": "Recorder przyjął zlecenie repack. Wykona je w tle."
+    "repackQueued": "Recorder przyjął zlecenie repack. Wykona je w tle.",
+    "markMedium": "Oznacz jako średnią",
+    "unmarkMedium": "Cofnij oznaczenie średniej encji",
+    "onlyMedium": "Tylko średnie",
+    "mediumSizeBadge": "Średnia"
   }
 };

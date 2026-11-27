@@ -20,15 +20,19 @@ const iconPaths = {
   open: "M13 5h6v6 M19 5l-8 8 M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5",
   trash: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10v7 M14 10v7",
   target: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M12 11v2",
-  shrink: "M4 4l6 6 M5 10h5V5 M20 20l-6-6 M14 19v-5h5",
-  grow: "M10 14l-6 6 M4 15v5h5 M14 10l6-6 M15 4h5v5",
   copy: "M8 8h12v12H8z M4 15V4h11",
 };
+
+const sizeIconLevels = { size1: 1, size2: 2, size3: 3 };
+const inventorySizeActions = [
+  { mark: "small", label: "Small", icon: "size1" },
+  { mark: "medium", label: "Medium", icon: "size2" },
+  { mark: "large", label: "Large", icon: "size3" },
+];
 
 function drawIcon(name) {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(namespace, "svg");
-  const path = document.createElementNS(namespace, "path");
   svg.classList.add("action-icon");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("fill", "none");
@@ -37,8 +41,23 @@ function drawIcon(name) {
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", iconPaths[name]);
-  svg.append(path);
+  const filled = sizeIconLevels[name];
+  if (filled) {
+    for (const [index, height] of [6, 11, 16].entries()) {
+      const bar = document.createElementNS(namespace, "rect");
+      bar.setAttribute("x", 3 + index * 7);
+      bar.setAttribute("y", 20 - height);
+      bar.setAttribute("width", 4);
+      bar.setAttribute("height", height);
+      bar.setAttribute("rx", 1);
+      bar.setAttribute("fill", index < filled ? "currentColor" : "none");
+      svg.append(bar);
+    }
+  } else {
+    const path = document.createElementNS(namespace, "path");
+    path.setAttribute("d", iconPaths[name]);
+    svg.append(path);
+  }
   return svg;
 }
 
@@ -906,26 +925,22 @@ function renderInventory() {
       scan.dataset.scanEntity = row.entity;
       if (row.measured == null) scan.dataset.unmeasured = "true";
       const marking = updatingMarkedEntities.has(row.entity);
-      const isSmall = row.mark === "small";
-      const isLarge = row.mark === "large";
       const entity = entityCell(row.entity);
-      if (isSmall || isLarge) {
-        const badge = textElement("span", t(isSmall ? "smallSizeBadge" : "largeSizeBadge"));
+      if (row.mark !== "none") {
+        const badge = textElement("span", t(`${row.mark}SizeBadge`));
         badge.className = "size-badge";
         badge.dataset.sizeMark = row.mark;
         entity.append(badge);
       }
-      const small = iconButton("shrink", isSmall ? "unmarkSmall" : "markSmall",
-        () => toggleSizeMark(row, "small"));
-      const large = iconButton("grow", isLarge ? "unmarkLarge" : "markLarge",
-        () => toggleSizeMark(row, "large"));
-      small.dataset.sizeMark = "small";
-      large.dataset.sizeMark = "large";
-      for (const [button, selected] of [[small, isSmall], [large, isLarge]]) {
+      actions.append(iconButton("open", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan);
+      for (const { mark, label, icon } of inventorySizeActions) {
+        const selected = row.mark === mark;
+        const button = iconButton(icon, `${selected ? "unmark" : "mark"}${label}`, () => toggleSizeMark(row, mark));
+        button.dataset.sizeMark = mark;
         button.setAttribute("aria-pressed", String(selected));
         button.disabled = marking;
+        actions.append(button);
       }
-      actions.append(iconButton("open", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan, small, large);
       return [entity, row.entries == null ? "—" : num.format(row.entries),
         row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
         row.measured == null ? t("inventoryPending") : localDate(row.measured), growthCell(row), actions];

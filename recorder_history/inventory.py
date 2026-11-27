@@ -8,11 +8,11 @@ from recorder import ENTITY_ID, report
 
 MODES = ("all", "discover", "missing", "single", "filtered")
 PAGE_SIZE = 30
-MARKS = {"none": 0, "small": 1, "large": 2}
+MARKS = {"none": 0, "small": 1, "large": 2, "medium": 3}
 ORDER_BY = {"entity": "entity", "entries": "entries DESC, entity",
             "size": "logical_bytes DESC, entity", "growth": "(stored_bytes - baseline_bytes) DESC, entity"}
 SIZE_FILTER = {"regular": " AND size_mark != 1", "all": "", "small": " AND size_mark = 1",
-               "large": " AND size_mark = 2"}
+               "large": " AND size_mark = 2", "medium": " AND size_mark = 3"}
 
 
 class Inventory:
@@ -72,19 +72,21 @@ class Inventory:
                 SELECT entity, measured, entries, logical_bytes, stored_bytes,
                     baseline_measured, entries - baseline_entries AS entries_change,
                     stored_bytes - baseline_bytes AS bytes_change,
-                    CASE size_mark WHEN 1 THEN 'small' WHEN 2 THEN 'large' ELSE 'none' END AS mark
+                    CASE size_mark WHEN 1 THEN 'small' WHEN 2 THEN 'large'
+                        WHEN 3 THEN 'medium' ELSE 'none' END AS mark
                 FROM inventory WHERE {condition}
                 ORDER BY {order_by} LIMIT ? OFFSET ?
             """, (self.key, pattern, PAGE_SIZE + 1, offset)).fetchall()
             totals = db.execute("""
                 SELECT COUNT(*) AS total, COUNT(measured) AS measured,
                     COUNT(CASE WHEN size_mark = 1 THEN 1 END) AS small,
-                    COUNT(CASE WHEN size_mark = 2 THEN 1 END) AS large
+                    COUNT(CASE WHEN size_mark = 2 THEN 1 END) AS large,
+                    COUNT(CASE WHEN size_mark = 3 THEN 1 END) AS medium
                 FROM inventory WHERE catalog = ?
             """, (self.key,)).fetchone()
         return {"entities": [dict(row) for row in rows[:PAGE_SIZE]], "more": len(rows) > PAGE_SIZE,
                 "total": totals["total"], "pending": totals["total"] - totals["measured"],
-                "small": totals["small"], "large": totals["large"]}
+                "small": totals["small"], "medium": totals["medium"], "large": totals["large"]}
 
     def filtered_entities(self, filters):
         if not isinstance(filters, dict):
