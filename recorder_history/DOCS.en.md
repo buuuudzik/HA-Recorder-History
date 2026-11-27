@@ -76,3 +76,5 @@ Use **Pause** next to the progress bar to finish the current measurement and pau
 The ⟳ row action remains available during a scan. It moves the entity to the front of the queue, immediately after the current measurement. If the scanner is idle, the measurement starts immediately. A manually paused scan waits for you to resume it.
 
 Use ◇ to mark an entity as small. The inventory hides marked entities by default. Use **All entities** or **Only small** to reveal them, and use ◆ to remove the mark. Marks are manual, survive scans and restarts, and affect only inventory visibility.
+
+Use △ to mark an entity as **very large**. These entries remain visible by default and can be isolated with **Only very large**. Use ▲ to clear the mark. Each entity can have one size mark.

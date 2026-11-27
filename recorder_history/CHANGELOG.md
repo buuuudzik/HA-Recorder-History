@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.7
+
+- Mark very large entities and filter the inventory to show them.
+- Oznaczanie bardzo dużych encji i filtrowanie wykazu do tych pozycji.
+
 ## 0.6.6
 
 - Mark small entities and hide them by default in the inventory.

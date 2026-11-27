@@ -8,6 +8,7 @@ from recorder import ENTITY_ID, report
 
 MODES = ("all", "discover", "missing", "single")
 PAGE_SIZE = 30
+MARKS = {"none": 0, "small": 1, "large": 2}
 
 
 class Inventory:
@@ -21,20 +22,24 @@ class Inventory:
                 CREATE TABLE IF NOT EXISTS inventory (
                     catalog TEXT NOT NULL, entity TEXT NOT NULL, measured REAL,
                     entries INTEGER, logical_bytes INTEGER, stored_bytes INTEGER,
-                    small INTEGER NOT NULL DEFAULT 0,
+                    size_mark INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (catalog, entity)
                 ) WITHOUT ROWID
             """)
 
-            if "small" not in {row["name"] for row in db.execute("PRAGMA table_info(inventory)")}:
-                db.execute("ALTER TABLE inventory ADD COLUMN small INTEGER NOT NULL DEFAULT 0")
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(inventory)")}
+            if "small" in columns:
+                db.execute("ALTER TABLE inventory RENAME COLUMN small TO size_mark")
+            elif "size_mark" not in columns:
+                db.execute("ALTER TABLE inventory ADD COLUMN size_mark INTEGER NOT NULL DEFAULT 0")
 
-    def set_small(self, entity, small):
-        if not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity) or type(small) is not bool:
+    def set_mark(self, entity, mark):
+        if (not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity)
+                or not isinstance(mark, str) or mark not in MARKS):
             raise RequestError("invalidData")
         with self.history.connect() as db:
-            updated = db.execute("UPDATE inventory SET small = ? WHERE catalog = ? AND entity = ?",
-                                 (small, self.key, entity)).rowcount
+            updated = db.execute("UPDATE inventory SET size_mark = ? WHERE catalog = ? AND entity = ?",
+                                 (MARKS[mark], self.key, entity)).rowcount
             if not updated:
                 raise RequestError("inventoryEntityMissing")
 
@@ -43,22 +48,27 @@ class Inventory:
         condition = "catalog = ? AND entity LIKE ? ESCAPE '!'"
         if pending:
             condition += " AND measured IS NULL"
-        condition += {"regular": " AND small = 0", "all": "", "small": " AND small = 1"}[size]
+        condition += {"regular": " AND size_mark != 1", "all": "", "small": " AND size_mark = 1",
+                      "large": " AND size_mark = 2"}[size]
         order_by = {"entity": "entity", "entries": "entries DESC, entity",
                     "size": "logical_bytes DESC, entity"}[order]
         with self.history.connect() as db:
             db.execute("BEGIN")
             rows = db.execute(f"""
-                SELECT entity, measured, entries, logical_bytes, stored_bytes, small
+                SELECT entity, measured, entries, logical_bytes, stored_bytes,
+                    CASE size_mark WHEN 1 THEN 'small' WHEN 2 THEN 'large' ELSE 'none' END AS mark
                 FROM inventory WHERE {condition}
                 ORDER BY {order_by} LIMIT ? OFFSET ?
             """, (self.key, f"%{escaped}%", PAGE_SIZE + 1, offset)).fetchall()
             totals = db.execute("""
-                SELECT COUNT(*) AS total, COUNT(measured) AS measured, COALESCE(SUM(small), 0) AS small
+                SELECT COUNT(*) AS total, COUNT(measured) AS measured,
+                    COUNT(CASE WHEN size_mark = 1 THEN 1 END) AS small,
+                    COUNT(CASE WHEN size_mark = 2 THEN 1 END) AS large
                 FROM inventory WHERE catalog = ?
             """, (self.key,)).fetchone()
         return {"entities": [dict(row) for row in rows[:PAGE_SIZE]], "more": len(rows) > PAGE_SIZE,
-                "total": totals["total"], "pending": totals["total"] - totals["measured"], "small": totals["small"]}
+                "total": totals["total"], "pending": totals["total"] - totals["measured"],
+                "small": totals["small"], "large": totals["large"]}
 
     def discover(self, control):
         with self.backend.transaction(write=False, control=control, finalize=False) as db:

@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
         size = params.get("size", ["regular"])[0]
         if (not offset.isascii() or not offset.isdecimal() or len(offset) > 9
                 or len(search) > 255 or order not in ("entity", "entries", "size")
-                or size not in ("regular", "all", "small")):
+                or size not in ("regular", "all", "small", "large")):
             self.send_json(400, {"error": "invalidData"})
             return
         try:
@@ -238,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("cancel", "pause", "resume"):
             self.control_job(job_id, action)
             return
-        if self.path not in ("/api/jobs", "/api/entities/expand", "/api/inventory/refresh", "/api/inventory/small"):
+        if self.path not in ("/api/jobs", "/api/entities/expand", "/api/inventory/refresh", "/api/inventory/mark"):
             self.send_json(404, {"error": "notFound"})
             return
         if (self.headers.get("X-Recorder-Request") != "1"
@@ -270,9 +270,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/api/inventory/refresh":
                 response = self.server.refresh_entity(payload.get("entity"))
-            elif self.path == "/api/inventory/small":
-                self.server.inventory.set_small(payload.get("entity"), payload.get("small"))
-                self.send_json(200, {"small": payload["small"]})
+            elif self.path == "/api/inventory/mark":
+                self.server.inventory.set_mark(payload.get("entity"), payload.get("mark"))
+                self.send_json(200, {"mark": payload["mark"]})
                 return
             else:
                 response = {"job": self.server.submit(payload)}

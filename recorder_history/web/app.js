@@ -766,7 +766,7 @@ let inventoryLoadError;
 let inventorySummary;
 let inventorySearchTimer;
 const refreshingEntities = new Set();
-const updatingSmallEntities = new Set();
+const updatingMarkedEntities = new Set();
 
 function updateInventoryControls() {
   const disabled = busy || Boolean(active) || refreshingEntities.size > 0;
@@ -824,11 +824,18 @@ function renderInventory() {
       const scan = iconButton("⟳", "inventoryScanOne", () => refreshInventoryEntity(row.entity));
       scan.dataset.scanEntity = row.entity;
       if (row.measured == null) scan.dataset.unmeasured = "true";
-      const small = iconButton(row.small ? "◆" : "◇", row.small ? "unmarkSmall" : "markSmall",
-        () => toggleSmall(row));
-      small.setAttribute("aria-pressed", String(Boolean(row.small)));
-      small.disabled = updatingSmallEntities.has(row.entity);
-      actions.append(iconButton("↗", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan, small);
+      const marking = updatingMarkedEntities.has(row.entity);
+      const isSmall = row.mark === "small";
+      const isLarge = row.mark === "large";
+      const small = iconButton(isSmall ? "◆" : "◇", isSmall ? "unmarkSmall" : "markSmall",
+        () => toggleSizeMark(row, "small"));
+      const large = iconButton(isLarge ? "▲" : "△", isLarge ? "unmarkLarge" : "markLarge",
+        () => toggleSizeMark(row, "large"));
+      for (const [button, selected] of [[small, isSmall], [large, isLarge]]) {
+        button.setAttribute("aria-pressed", String(selected));
+        button.disabled = marking;
+      }
+      actions.append(iconButton("↗", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan, small, large);
       return [entityCell(row.entity), row.entries == null ? "—" : num.format(row.entries),
         row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
         row.measured == null ? t("inventoryPending") : localDate(row.measured), actions];
@@ -884,18 +891,18 @@ async function scanInventory(mode, entity) {
   }
 }
 
-async function toggleSmall(row) {
-  if (updatingSmallEntities.has(row.entity)) return;
-  updatingSmallEntities.add(row.entity);
+async function toggleSizeMark(row, mark) {
+  if (updatingMarkedEntities.has(row.entity)) return;
+  updatingMarkedEntities.add(row.entity);
   inventoryError = undefined;
   inventorySummary = undefined;
   renderInventory();
   try {
-    await postJson("./api/inventory/small", { entity: row.entity, small: !row.small });
+    await postJson("./api/inventory/mark", { entity: row.entity, mark: row.mark === mark ? "none" : mark });
   } catch (error) {
     inventoryError = { key: error.message };
   } finally {
-    updatingSmallEntities.delete(row.entity);
+    updatingMarkedEntities.delete(row.entity);
     await refreshInventory();
   }
 }

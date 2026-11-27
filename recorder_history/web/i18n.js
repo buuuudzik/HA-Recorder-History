@@ -155,7 +155,7 @@ const messages = {
     "inventoryProgress": "Analyzed {done} of {total} · {entity}",
     "inventoryMeasured": "Measured",
     "inventoryPending": "To analyze",
-    "inventoryTotals": "Entities ({total}) · To analyze ({pending}) · Small ({small})",
+    "inventoryTotals": "Entities ({total}) · To analyze ({pending}) · Small ({small}) · Very large ({large})",
     "inventoryFinished": "Analyzed ({scanned}) · New ({discovered})",
     "inventoryEmpty": "Scan Recorder or find new entities to populate this list.",
     "inventoryNoResults": "No entities match these filters.",
@@ -175,13 +175,16 @@ const messages = {
     "inventoryPrioritize": "Measure this entity next",
     "inventoryFetchOne": "Measure this entity",
     "inventoryNextEntity": "Next in queue ({entity})",
-    "inventorySizeFilter": "Small entity filter",
+    "inventorySizeFilter": "Filter by size mark",
     "hideSmall": "Hide small",
     "showAllSizes": "All entities",
     "onlySmall": "Only small",
     "markSmall": "Mark as small",
     "unmarkSmall": "Remove small mark",
-    "inventoryEntityMissing": "This entity is no longer in the inventory."
+    "inventoryEntityMissing": "This entity is no longer in the inventory.",
+    "onlyLarge": "Only very large",
+    "markLarge": "Mark as very large",
+    "unmarkLarge": "Remove very large mark"
   },
   "pl": {
     "language": "Język",
@@ -337,7 +340,7 @@ const messages = {
     "inventoryProgress": "Przeanalizowano {done} z {total} · {entity}",
     "inventoryMeasured": "Pomiar",
     "inventoryPending": "Do analizy",
-    "inventoryTotals": "Encje ({total}) · Do analizy ({pending}) · Małe ({small})",
+    "inventoryTotals": "Encje ({total}) · Do analizy ({pending}) · Małe ({small}) · Bardzo duże ({large})",
     "inventoryFinished": "Przeanalizowano ({scanned}) · Nowe ({discovered})",
     "inventoryEmpty": "Przeanalizuj historię lub wyszukaj nowe encje, aby wypełnić wykaz.",
     "inventoryNoResults": "Brak encji pasujących do filtrów.",
@@ -357,12 +360,15 @@ const messages = {
     "inventoryPrioritize": "Zmierz tę encję jako następną",
     "inventoryFetchOne": "Pobierz dane tej encji",
     "inventoryNextEntity": "Następna w kolejce ({entity})",
-    "inventorySizeFilter": "Filtr małych encji",
+    "inventorySizeFilter": "Filtr oznaczeń wielkości",
     "hideSmall": "Ukryj małe",
     "showAllSizes": "Wszystkie encje",
     "onlySmall": "Tylko małe",
     "markSmall": "Oznacz jako małą",
     "unmarkSmall": "Cofnij oznaczenie małej encji",
-    "inventoryEntityMissing": "Tej encji nie ma już w wykazie."
+    "inventoryEntityMissing": "Tej encji nie ma już w wykazie.",
+    "onlyLarge": "Tylko bardzo duże",
+    "markLarge": "Oznacz jako bardzo dużą",
+    "unmarkLarge": "Cofnij oznaczenie bardzo dużej encji"
   }
 };

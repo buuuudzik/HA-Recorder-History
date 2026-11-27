@@ -123,17 +123,26 @@ class RecorderTest(unittest.TestCase):
             self.assertLess(page["entities"][0]["stored_bytes"], page["entities"][0]["logical_bytes"])
             self.assertEqual(page["pending"], 0)
             self.assertEqual(start("single", "sensor.test"), {"scanned": 1, "discovered": 0})
-            inventory.set_small("sensor.other", True)
+            inventory.set_mark("sensor.other", "small")
             self.assertEqual([row["entity"] for row in inventory.list("", False, 0, "entity")["entities"]],
                              ["sensor.test"])
             self.assertEqual(start("all"), {"scanned": 2, "discovered": 0})
+            with inventory.history.connect() as db:
+                db.execute("ALTER TABLE inventory RENAME COLUMN size_mark TO small")
             inventory = Inventory(History(path), backend)
             small = inventory.list("", False, 0, "entity", "small")
             self.assertEqual(small["small"], 1)
             self.assertEqual([row["entity"] for row in small["entities"]], ["sensor.other"])
             self.assertEqual(len(inventory.list("", False, 0, "entity", "all")["entities"]), 2)
-            inventory.set_small("sensor.other", False)
+            inventory.set_mark("sensor.other", "none")
             self.assertEqual(inventory.list("", False, 0, "entity", "small")["entities"], [])
+            inventory.set_mark("sensor.test", "large")
+            self.assertEqual(inventory.list("", False, 0, "entity")["large"], 1)
+            self.assertEqual([row["entity"] for row in inventory.list("", False, 0, "entity", "large")["entities"]],
+                             ["sensor.test"])
+            inventory.set_mark("sensor.test", "small")
+            self.assertEqual(inventory.list("", False, 0, "entity", "large")["entities"], [])
+            inventory.set_mark("sensor.test", "large")
             with patch("inventory.PAGE_SIZE", 1):
                 self.assertTrue(inventory.list("", False, 0, "size")["more"])
                 self.assertEqual(inventory.list("", False, 1, "size")["entities"][0]["entity"], "sensor.other")
