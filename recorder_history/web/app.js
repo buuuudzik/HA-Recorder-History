@@ -222,8 +222,9 @@ function postJson(url, payload) {
   }).then(jsonResponse);
 }
 
-async function run(payload) {
+async function run(payload, onSubmitted) {
   const { job } = await postJson("./api/jobs", payload);
+  onSubmitted?.(job);
   refreshActive();
   return waitForJob(job);
 }
@@ -540,21 +541,32 @@ $("delete").addEventListener("click", () => {
   $("confirm").showModal();
 });
 
+let pendingCleanup;
+
 $("confirm").addEventListener("close", async () => {
   if ($("confirm").returnValue !== "delete" || !view?.result.token || busy) return;
   const { payload, result } = view;
   invalidate();
   setBusy(true);
   setStatus("deleting");
+  if (payload.operation !== "purge" && result.candidates > 0) {
+    pendingCleanup = { total: result.candidates, deleted: 0 };
+    renderActive();
+  }
   try {
-    const applied = await run({ ...payload, token: result.token });
+    const applied = await run({ ...payload, token: result.token }, (job) => {
+      if (pendingCleanup) pendingCleanup.job = job;
+    });
     if (applied.queued) setStatus("purgeQueued");
     else if (applied.cleanup_error) setStatus("cleanupPartial", cleanupOutcome(applied));
     else setStatus("deleted", { count: applied.deleted });
   } catch (error) {
     showError(error);
   } finally {
+    pendingCleanup = undefined;
     setBusy(false);
+    renderActive();
+    refreshActive();
     refreshHistory();
   }
 });
@@ -608,7 +620,7 @@ let liveSampleKey;
 
 function renderActive() {
   const analysisActive = active && !["inventory", "repack"].includes(active.operation);
-  $("active-section").hidden = !activeError && !analysisActive;
+  $("active-section").hidden = !activeError && !analysisActive && !pendingCleanup;
   $("active-error").textContent = activeError ? t(activeError) : "";
   $("cancel-job").hidden = !analysisActive;
   renderInventoryProgress();
@@ -618,16 +630,20 @@ function renderActive() {
     ["repack", active?.operation === "repack"]]) {
     $(`tab-${tab}`).classList.toggle("tab-running", Boolean(running));
   }
-  const cleanup = active?.cleanup_progress;
+  const cleanup = pendingCleanup && pendingCleanup.job !== active?.id
+    ? pendingCleanup : (active?.cleanup_progress ?? pendingCleanup);
   const scan = active?.analysis_progress;
   const scanLine = $("active-analysis-progress");
-  scanLine.hidden = !analysisActive || (!scan && !cleanup);
+  scanLine.hidden = !cleanup && (!analysisActive || !scan);
   const cleanupBar = $("cleanup-progress-bar");
   const batchLine = $("cleanup-batch");
   cleanupBar.hidden = !cleanup;
-  batchLine.hidden = !cleanup?.batch || active.cancelling;
+  batchLine.hidden = !cleanup?.batch || active?.cancelling;
   if (cleanup) {
-    scanLine.textContent = t("cleanupProgress", { ...cleanup, remaining: cleanup.total - cleanup.deleted });
+    scanLine.textContent = t("cleanupProgress", {
+      ...cleanup, remaining: cleanup.total - cleanup.deleted,
+      percent: pct.format(100 * cleanup.deleted / cleanup.total),
+    });
     cleanupBar.max = cleanup.total;
     cleanupBar.value = cleanup.deleted;
     if (!batchLine.hidden) batchLine.textContent = t("cleanupCurrentBatch", { count: cleanup.batch });
@@ -651,7 +667,7 @@ function renderActive() {
     }
   }
   if (!active) {
-    $("active-description").textContent = "";
+    $("active-description").textContent = pendingCleanup ? t("starting") : "";
     $("active-time").textContent = "";
     return;
   }
