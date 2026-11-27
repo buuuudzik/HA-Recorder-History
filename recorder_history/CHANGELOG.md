@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.1
+
+- Wider desktop layout, refined spacing and controls, and clearer mobile tables and scan progress.
+- Szerszy układ na komputerze, dopracowane odstępy i sterowanie oraz czytelniejsze tabele i postęp skanowania na telefonie.
+
 ## 0.6.0
 
 - Compact dashboard and a persistent entity inventory with sequential scans, discovery, progress, and per-entity refresh.

@@ -42,6 +42,9 @@ function applyLanguage(selected) {
     element.textContent = t(element.dataset.i18n);
   }
   for (const button of document.querySelectorAll("[data-tooltip]")) labelIcon(button, t(button.dataset.tooltip));
+  for (const element of document.querySelectorAll("[data-aria-label]")) {
+    element.setAttribute("aria-label", t(element.dataset.ariaLabel));
+  }
   for (const field of document.querySelectorAll("[data-placeholder]")) field.placeholder = t(field.dataset.placeholder);
   renderInventory();
   $("time-info").textContent = t("timeHint", { timezone });
@@ -422,9 +425,9 @@ function localDate(timestamp) {
 }
 
 function renderActive() {
-  $("active-section").hidden = !active && !activeError;
+  $("active-section").hidden = !activeError && (!active || active.operation === "inventory");
   $("active-error").textContent = activeError ? t(activeError) : "";
-  $("cancel-job").hidden = !active;
+  $("cancel-job").hidden = !active || active.operation === "inventory";
   renderInventoryProgress();
   updateInventoryControls();
   if (!active) {

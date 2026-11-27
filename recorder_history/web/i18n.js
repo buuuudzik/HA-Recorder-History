@@ -160,7 +160,10 @@ const messages = {
     "inventoryEmpty": "Scan Recorder or find new entities to populate this list.",
     "inventoryNoResults": "No entities match these filters.",
     "previousPage": "Previous page",
-    "nextPage": "Next page"
+    "nextPage": "Next page",
+    "sectionNavigation": "Go to a section",
+    "queryTools": "Report and cleanup tools",
+    "scanAllLabel": "Analyze all"
   },
   "pl": {
     "language": "Język",
@@ -321,6 +324,9 @@ const messages = {
     "inventoryEmpty": "Przeanalizuj historię lub wyszukaj nowe encje, aby wypełnić wykaz.",
     "inventoryNoResults": "Brak encji pasujących do filtrów.",
     "previousPage": "Poprzednia strona",
-    "nextPage": "Następna strona"
+    "nextPage": "Następna strona",
+    "sectionNavigation": "Przejdź do sekcji",
+    "queryTools": "Raporty i czyszczenie",
+    "scanAllLabel": "Analizuj wszystko"
   }
 };
