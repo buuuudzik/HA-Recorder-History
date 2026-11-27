@@ -1,11 +1,11 @@
-# Historia Recorder
+# Recorder History
 
 Aplikacja dla Home Assistant OS z panelem w pasku bocznym. Obsługuje współczesny schemat Recorder w SQLite lub MariaDB na platformach amd64 i aarch64.
 
 ## Instalacja lokalna
 
 1. Skopiuj katalog `recorder_history` do udziału Samba `local_apps` albo do `/local_apps` przez Terminal & SSH. Na starszych instalacjach katalog może występować pod nazwą `addons`.
-2. W Home Assistant otwórz **Ustawienia → Aplikacje → Zainstaluj aplikację**. W menu sklepu wybierz **Sprawdź aktualizacje**. W sekcji aplikacji lokalnych wybierz **Historia Recorder**, zainstaluj ją i uruchom.
+2. W Home Assistant otwórz **Ustawienia → Aplikacje → Zainstaluj aplikację**. W menu sklepu wybierz **Sprawdź aktualizacje**. W sekcji aplikacji lokalnych wybierz **Recorder History**, zainstaluj ją i uruchom.
 3. Otwórz interfejs aplikacji. Włącz **Pokaż na pasku bocznym**, aby mieć do niego stały dostęp.
 
 Jeśli hostujesz całe repozytorium Git, możesz też dodać jego adres w menu repozytoriów w sklepie aplikacji Home Assistant.

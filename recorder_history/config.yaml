@@ -1,4 +1,4 @@
-name: Historia Recorder
+name: Recorder History
 version: "0.2.0"
 slug: recorder_history
 description: Raporty, analiza i czyszczenie historii stanów Home Assistant
@@ -7,7 +7,7 @@ arch:
   - aarch64
 init: false
 ingress: true
-panel_title: Historia Recorder
+panel_title: Recorder History
 panel_icon: mdi:database-search
 panel_admin: true
 map:

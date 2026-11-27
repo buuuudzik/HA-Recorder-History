@@ -138,7 +138,7 @@ def main():
     options = json.loads(Path("/data/options.json").read_text())
     backend = from_options(options, "/homeassistant")
     with Server(("0.0.0.0", 8099), backend, options.get("enable_cleanup") is True) as server:
-        logging.warning("Panel Historia Recorder jest gotowy na porcie 8099.")
+        logging.warning("Panel Recorder History jest gotowy na porcie 8099.")
         server.serve_forever()
 
 
