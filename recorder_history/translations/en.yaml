@@ -1,0 +1,28 @@
+configuration:
+  backend:
+    name: Database engine
+    description: Select the engine used by Home Assistant Recorder.
+  database:
+    name: SQLite database file
+    description: Enter the path relative to the Home Assistant configuration directory.
+  enable_cleanup:
+    name: Enable cleanup
+    description: Allow deletion after preview and confirmation.
+  mariadb_host:
+    name: MariaDB host
+    description: Use core-mariadb for the Home Assistant MariaDB app or enter your server address.
+  mariadb_port:
+    name: MariaDB port
+    description: Enter the database server port. The default is 3306.
+  mariadb_database:
+    name: MariaDB database
+    description: Enter the name of the database used by Recorder.
+  mariadb_user:
+    name: MariaDB username
+    description: Enter the database account used by this app.
+  mariadb_password:
+    name: MariaDB password
+    description: Enter the password for the database account.
+  mariadb_tls:
+    name: Verify MariaDB TLS
+    description: Require a TLS connection with a trusted certificate that matches the server hostname.

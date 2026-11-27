@@ -14,6 +14,7 @@ from recorder import run
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/i18n.js": ("i18n.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 INGRESS_IP = "172.30.32.2"
 
@@ -39,7 +40,7 @@ class Server(ThreadingHTTPServer):
             self.jobs = {key: (created, job) for key, (created, job) in self.jobs.items()
                          if not job.done() or now - created < 3600}
             if self.active_job and not self.active_job.done():
-                raise RequestError("Trwa już operacja. Spróbuj ponownie po jej zakończeniu.")
+                raise RequestError("jobBusy")
             if len(self.jobs) >= 32:
                 del self.jobs[next(iter(self.jobs))]
             job_id = secrets.token_urlsafe(24)
@@ -77,13 +78,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path.startswith("/api/jobs/"):
             self.job_result(path.removeprefix("/api/jobs/"))
         else:
-            self.send_json(404, {"error": "Nie znaleziono strony."})
+            self.send_json(404, {"error": "notFound"})
 
     def job_result(self, job_id):
         with self.server.lock:
             entry = self.server.jobs.get(job_id)
         if not entry:
-            self.send_json(404, {"error": "Wynik wygasł. Uruchom operację ponownie."})
+            self.send_json(404, {"error": "jobExpired"})
             return
         job = entry[1]
         if not job.done():
@@ -95,20 +96,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": str(error)})
         except DatabaseError as error:
             logging.warning("%s", error)
-            self.send_json(503, {"error": f"{error} Sprawdź konfigurację, uprawnienia i dostępność bazy."})
+            self.send_json(503, {"error": "databaseError", "detail": str(error)})
         except Exception:
-            logging.exception("Błąd operacji")
-            self.send_json(500, {"error": "Błąd operacji. Sprawdź dziennik aplikacji."})
+            logging.exception("Operation failed")
+            self.send_json(500, {"error": "operationError"})
         else:
             self.send_json(200, result)
 
     def do_POST(self):
         if self.path != "/api/jobs":
-            self.send_json(404, {"error": "Nie znaleziono strony."})
+            self.send_json(404, {"error": "notFound"})
             return
         if (self.headers.get("X-Recorder-Request") != "1"
                 or self.headers.get_content_type() != "application/json"):
-            self.send_json(403, {"error": "Nieprawidłowy format żądania."})
+            self.send_json(403, {"error": "invalidFormat"})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -119,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError
         except (ValueError, TimeoutError):
-            self.send_json(400, {"error": "Nieprawidłowe dane żądania."})
+            self.send_json(400, {"error": "invalidData"})
             return
         try:
             job_id = self.server.submit(payload)
@@ -138,7 +139,7 @@ def main():
     options = json.loads(Path("/data/options.json").read_text())
     backend = from_options(options, "/homeassistant")
     with Server(("0.0.0.0", 8099), backend, options.get("enable_cleanup") is True) as server:
-        logging.warning("Panel Recorder History jest gotowy na porcie 8099.")
+        logging.warning("Recorder History is listening on port 8099.")
         server.serve_forever()
 
 

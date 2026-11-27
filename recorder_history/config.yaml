@@ -1,7 +1,7 @@
 name: Recorder History
-version: "0.2.0"
+version: "0.3.0"
 slug: recorder_history
-description: Raporty, analiza i czyszczenie historii stanów Home Assistant
+description: Report, analyze, and clean up Home Assistant Recorder history
 arch:
   - amd64
   - aarch64

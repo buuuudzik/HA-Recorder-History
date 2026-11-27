@@ -1,0 +1,28 @@
+configuration:
+  backend:
+    name: Silnik bazy danych
+    description: Wybierz silnik używany przez Recorder w Home Assistant.
+  database:
+    name: Plik bazy SQLite
+    description: Podaj ścieżkę względną wobec katalogu konfiguracji Home Assistant.
+  enable_cleanup:
+    name: Włącz czyszczenie
+    description: Zezwól na usuwanie wpisów po wyświetleniu podglądu i potwierdzeniu.
+  mariadb_host:
+    name: Host MariaDB
+    description: Użyj core-mariadb dla aplikacji MariaDB w Home Assistant lub podaj adres swojego serwera.
+  mariadb_port:
+    name: Port MariaDB
+    description: Podaj port serwera bazy danych. Domyślny port to 3306.
+  mariadb_database:
+    name: Baza danych MariaDB
+    description: Podaj nazwę bazy, z której korzysta Recorder.
+  mariadb_user:
+    name: Użytkownik MariaDB
+    description: Podaj nazwę konta, którego ta aplikacja używa do połączenia z bazą.
+  mariadb_password:
+    name: Hasło MariaDB
+    description: Podaj hasło do konta bazy danych.
+  mariadb_tls:
+    name: Weryfikuj TLS dla MariaDB
+    description: Wymagaj połączenia TLS z zaufanym certyfikatem zgodnym z nazwą hosta.

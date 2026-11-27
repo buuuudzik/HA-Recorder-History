@@ -3,13 +3,62 @@
 const $ = (id) => document.getElementById(id);
 const form = $("query");
 const config = fetch("./api/config").then((response) => response.json()).catch(() => ({}));
-const num = new Intl.NumberFormat("pl-PL");
-const pct = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2 });
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-let preview;
+let language;
+let num;
+let pct;
+let view;
+let status;
 let busy = false;
 
-$("time-info").textContent += ` Strefa czasowa przeglądarki (${timezone}).`;
+function t(key, values = {}) {
+  const translations = messages[language];
+  const template = Object.hasOwn(translations, key) ? translations[key] : translations.connectionError;
+  return template.replace(/\{(\w+)\}/g, (placeholder, name) => {
+    const value = values[name];
+    if (value === undefined) return placeholder;
+    return typeof value === "number" ? num.format(value) : value;
+  });
+}
+
+function savedLanguage() {
+  try {
+    const saved = localStorage.getItem("recorderHistory.language");
+    if (saved === "en" || saved === "pl") return saved;
+  } catch {
+    // The panel still works when the iframe cannot access browser storage.
+  }
+  const supported = navigator.languages.find((locale) => /^(en|pl)(-|$)/i.test(locale));
+  return supported?.split("-")[0].toLowerCase() ?? "en";
+}
+
+function applyLanguage(selected) {
+  language = selected;
+  document.documentElement.lang = language;
+  $("language").value = language;
+  num = new Intl.NumberFormat(language);
+  pct = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
+  for (const element of document.querySelectorAll("[data-i18n]")) {
+    element.textContent = t(element.dataset.i18n);
+  }
+  $("time-info").textContent = t("timeHint", { timezone });
+  showOperation();
+  if (view) render(view);
+  showStatus();
+}
+
+function showStatus() {
+  $("status").textContent = status ? t(status.key, status.values) : "";
+}
+
+function setStatus(key, values) {
+  status = key ? { key, values } : undefined;
+  showStatus();
+}
+
+function showError(error) {
+  setStatus(error.message, { detail: error.cause });
+}
 
 function bytes(value) {
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
@@ -25,8 +74,8 @@ function showOperation() {
   const operation = $("operation").value;
   $("delta-settings").hidden = operation !== "simplify";
   $("state-settings").hidden = operation !== "remove";
-  $("entities").required = operation !== "report";
-  $("submit").textContent = operation === "report" ? "Generuj raport" : "Pokaż podgląd";
+  $("entities").setAttribute("aria-required", String(operation !== "report"));
+  $("submit").textContent = operation === "report" ? t("generate") : t("preview");
 }
 
 function dateValue(id) {
@@ -47,7 +96,7 @@ function readForm() {
 
 async function jsonResponse(response) {
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error || "Błąd połączenia z aplikacją.");
+  if (!response.ok) throw new Error(body.error || "connectionError", { cause: body.detail });
   return body;
 }
 
@@ -94,35 +143,33 @@ function metrics(items) {
   }));
 }
 
-async function render(payload, result) {
+function render({ payload, result, cleanup }) {
   const isReport = payload.operation === "report";
-  $("result-title").textContent = isReport ? "Raport historii" : "Podgląd usuwania";
+  $("result-title").textContent = isReport ? t("historyReport") : t("deletePreview");
   $("result-note").textContent = isReport
-    ? "Rozmiar logiczny liczy atrybuty przy każdym wpisie. Druga miara liczy każdy współdzielony rekord atrybutów raz w całym zakresie. Obie pomijają narzut stron i indeksów bazy."
-    : "Rozmiar obejmuje wiersze stanów z ich atrybutami zapisanymi bezpośrednio. Współdzielone atrybuty rozlicza Recorder. Dwa ostatnio zapisane wpisy każdej encji są chronione.";
+    ? t("reportNote")
+    : t("previewNote");
   $("sample").replaceChildren();
   if (isReport) {
-    metrics([["Wpisy", num.format(result.entries)], ["Rozmiar logiczny", bytes(result.logical_bytes)],
-      ["Rozmiar ze współdzieleniem", bytes(result.logical_bytes - result.shared_reference_bytes + result.shared_bytes)]]);
-    table("table", ["Encja", "Wpisy", "Rozmiar logiczny"],
+    metrics([[t("entries"), num.format(result.entries)], [t("logicalSize"), bytes(result.logical_bytes)],
+      [t("sharedSize"), bytes(result.logical_bytes - result.shared_reference_bytes + result.shared_bytes)]]);
+    table("table", [t("entity"), t("entries"), t("logicalSize")],
       result.entities.map((row) => [row.entity, num.format(row.entries), bytes(row.logical_bytes)]));
   } else {
-    metrics([["Wpisy w zakresie", num.format(result.entries)], ["Do usunięcia", num.format(result.candidates)],
-      ["Udział historii", `${pct.format(result.percent)}%`], ["Rozmiar wierszy", bytes(result.bytes)]]);
-    table("table", ["Encja", "Wpisy", "Do usunięcia", "Udział historii", "Rozmiar wierszy"],
+    metrics([[t("entriesInRange"), num.format(result.entries)], [t("toDelete"), num.format(result.candidates)],
+      [t("historyShare"), `${pct.format(result.percent)}%`], [t("rowSize"), bytes(result.bytes)]]);
+    table("table", [t("entity"), t("entries"), t("toDelete"), t("historyShare"), t("rowSize")],
       result.entities.map((row) => [row.entity, num.format(row.entries), num.format(row.candidates),
         `${pct.format(row.entries ? 100 * row.candidates / row.entries : 0)}%`, bytes(row.bytes)]));
     if (result.sample.length) {
-      table("sample", ["Przykładowa encja", "Stan", "Zapisano"],
+      table("sample", [t("sampleEntity"), t("state"), t("recordedAt")],
         result.sample.map((row) => [row.entity, row.state,
-          row.ts === null ? "—" : new Date(row.ts * 1000).toLocaleString("pl-PL")]));
+          row.ts === null ? "—" : new Date(row.ts * 1000).toLocaleString(language)]));
     }
-    const { cleanup } = await config;
     $("delete").hidden = !cleanup || !result.candidates;
     $("cleanup-note").textContent = cleanup
-      ? "Przed usunięciem zrób kopię zapasową bazy Recorder."
-      : "Usuwanie jest wyłączone. Można je włączyć opcją enable_cleanup w konfiguracji aplikacji.";
-    preview = { payload, result };
+      ? t("backupNote")
+      : t("cleanupDisabled");
   }
   $("cleanup").hidden = isReport;
   $("result").hidden = false;
@@ -135,9 +182,9 @@ function setBusy(value) {
 }
 
 function invalidate() {
-  preview = undefined;
+  view = undefined;
   $("result").hidden = true;
-  $("status").textContent = "";
+  setStatus();
 }
 
 form.addEventListener("input", () => {
@@ -150,39 +197,56 @@ form.addEventListener("submit", async (event) => {
   if (busy) return;
   const payload = readForm();
   invalidate();
+  if (payload.operation !== "report" && !payload.entities.trim()) {
+    setStatus("entitiesRequired");
+    $("entities").focus();
+    return;
+  }
   setBusy(true);
-  $("status").textContent = "Trwa odczyt historii…";
+  setStatus("reading");
   try {
-    await render(payload, await run(payload));
-    $("status").textContent = "Wynik jest gotowy.";
+    const [result, { cleanup }] = await Promise.all([run(payload), config]);
+    view = { payload, result, cleanup };
+    render(view);
+    setStatus("ready");
   } catch (error) {
-    $("status").textContent = error.message;
+    showError(error);
   } finally {
     setBusy(false);
   }
 });
 
 $("delete").addEventListener("click", () => {
-  if (!preview || busy) return;
-  $("confirm-note").textContent = `Liczba wpisów do trwałego usunięcia z bazy Recorder to ${num.format(preview.result.candidates)}.`;
+  if (!view?.result.token || busy) return;
+  $("confirm-note").textContent = t("confirmCount", { count: view.result.candidates });
   $("confirm").returnValue = "cancel";
   $("confirm").showModal();
 });
 
 $("confirm").addEventListener("close", async () => {
-  if ($("confirm").returnValue !== "delete" || !preview || busy) return;
-  const { payload, result } = preview;
+  if ($("confirm").returnValue !== "delete" || !view?.result.token || busy) return;
+  const { payload, result } = view;
   invalidate();
   setBusy(true);
-  $("status").textContent = "Trwa ponowna weryfikacja i usuwanie…";
+  setStatus("deleting");
   try {
     const applied = await run({ ...payload, token: result.token });
-    $("status").textContent = `Usunięto wpisy (${num.format(applied.deleted)}).`;
+    setStatus("deleted", { count: applied.deleted });
   } catch (error) {
-    $("status").textContent = error.message;
+    showError(error);
   } finally {
     setBusy(false);
   }
 });
 
-showOperation();
+$("language").addEventListener("change", (event) => {
+  const selected = event.target.value;
+  applyLanguage(selected);
+  try {
+    localStorage.setItem("recorderHistory.language", selected);
+  } catch {
+    // The language change applies for this visit even without browser storage.
+  }
+});
+
+applyLanguage(savedLanguage());

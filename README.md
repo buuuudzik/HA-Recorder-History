@@ -2,6 +2,8 @@
 
 ## Recorder History
 
+[English documentation](recorder_history/DOCS.en.md)
+
 Panel dla Home Assistant OS do raportowania rozmiaru historii encji, analizy duplikatów według zadanej delty i usuwania wybranych stanów z bazy Recorder w SQLite lub MariaDB.
 
 ### Instalacja ze sklepu

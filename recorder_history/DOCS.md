@@ -1,5 +1,7 @@
 # Recorder History
 
+[English](DOCS.en.md)
+
 Aplikacja dla Home Assistant OS z panelem w pasku bocznym. Obsługuje współczesny schemat Recorder w SQLite lub MariaDB na platformach amd64 i aarch64.
 
 ## Instalacja lokalna
@@ -31,6 +33,8 @@ enable_cleanup: false
 Wpisz hasło w polu `mariadb_password` albo podaj odwołanie `!secret` w trybie YAML. Po zapisaniu uruchom aplikację ponownie. Raport i podgląd wymagają uprawnień `SELECT` do tabel `states`, `states_meta` i `state_attributes`. Czyszczenie wymaga także `UPDATE` i `DELETE` na `states`. Tabele muszą korzystać z InnoDB. Dla zewnętrznego serwera z zaufanym certyfikatem ustaw `mariadb_tls: true` i użyj nazwy hosta zgodnej z certyfikatem.
 
 ## Obsługa panelu
+
+Panel wybiera pierwszy obsługiwany język z preferencji przeglądarki lub domyślnie używa angielskiego. Wybór **Polski** lub **English** można zmienić w panelu. Panel zapamiętuje go, gdy przeglądarka udostępnia pamięć lokalną.
 
 - **Raport rozmiaru** zestawia liczbę wpisów i przybliżony rozmiar każdej encji w zakresie. W rozmiarze logicznym każdy wpis ponownie dolicza swoje atrybuty. Suma ze współdzieleniem dolicza każdy współdzielony rekord atrybutów tylko raz. Oszacowanie obejmuje dane stanów, atrybuty i stały przybliżony koszt wiersza. Rozmiar bazy obejmuje dodatkowo m.in. indeksy, strony i wolne miejsce.
 - **Analiza zmienności i duplikatów** wylicza udział wpisów kwalifikujących się do usunięcia. Dla wartości liczbowych obowiązuje delta bezwzględna w jednostkach encji. Stany tekstowe muszą być identyczne. Porównanie odbywa się względem ostatniego zachowanego wpisu i wymaga identycznych zapisanych atrybutów. Pierwszy i ostatni wpis w wybranym zakresie są zachowywane.

@@ -47,3 +47,6 @@ dialog::backdrop { background: #06171999; }
 .actions { display: flex; gap: .65rem; justify-content: end; }
 @media (max-width: 720px) { form#query { grid-template-columns: 1fr; } }
 @media (max-width: 440px) { .grid { grid-template-columns: 1fr; } }
+
+.header-row { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.language { width: 8rem; font-size: .9rem; }

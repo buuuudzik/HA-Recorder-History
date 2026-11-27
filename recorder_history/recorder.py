@@ -27,20 +27,20 @@ ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 def parse_scope(data):
     entities = data.get("entities", "")
     if not isinstance(entities, str):
-        raise RequestError("Podaj identyfikatory encji jako tekst.")
+        raise RequestError("invalidEntityInput")
     entities = sorted(set(re.split(r"[\s,]+", entities.strip()))) if entities.strip() else []
     if len(entities) > 500 or any(not ENTITY_ID.fullmatch(item) for item in entities):
-        raise RequestError("Podaj maksymalnie 500 poprawnych identyfikatorów, np. sensor.temperature.")
+        raise RequestError("invalidEntities")
     conditions, params = [], []
     start, end = data.get("start"), data.get("end")
     for value, op in ((start, ">="), (end, "<")):
         if value is not None:
             if type(value) not in (float, int) or not -62135596800 <= value <= 253402300799:
-                raise RequestError("Niepoprawna data.")
+                raise RequestError("invalidDate")
             conditions.append(f"s.last_updated_ts {op} ?")
             params.append(value)
     if start is not None and end is not None and start >= end:
-        raise RequestError("Koniec okresu musi wypadać po początku.")
+        raise RequestError("invalidRange")
     return conditions, params, entities
 
 
@@ -104,15 +104,15 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
         raw = data.get("delta")
         delta = number(raw) if isinstance(raw, str) else None
         if delta is None or delta < 0:
-            raise RequestError("Delta musi być skończoną liczbą nieujemną.")
+            raise RequestError("invalidDelta")
     elif operation == "remove":
         target = data.get("state")
         if not isinstance(target, str) or not 1 <= len(target) <= 255:
-            raise RequestError("Podaj dokładny stan o długości od 1 do 255 znaków.")
+            raise RequestError("invalidState")
     else:
-        raise RequestError("Nieznana operacja.")
+        raise RequestError("invalidOperation")
     if not entities:
-        raise RequestError("Wybierz co najmniej jedną encję do analizy lub usuwania.")
+        raise RequestError("entitiesRequired")
     state_bytes = STATE_BYTES.format(byte_cast=backend.byte_cast)
     digest = hmac.new(secret, digestmod=hashlib.sha256)
     digest.update(json.dumps([backend.identity(), operation, entities, conditions, params,
@@ -184,7 +184,7 @@ def run(backend, data, secret, cleanup_enabled):
     operation = data.get("operation")
     apply = "token" in data
     if apply and (not cleanup_enabled or operation not in ("simplify", "remove")):
-        raise RequestError("Czyszczenie jest wyłączone lub operacja nie obsługuje zapisu.")
+        raise RequestError("cleanupForbidden")
     spool = SpooledTemporaryFile(max_size=1024 * 1024) if apply else nullcontext()
     with spool as candidates, backend.transaction(write=apply) as db:
         if operation == "report":
@@ -195,9 +195,9 @@ def run(backend, data, secret, cleanup_enabled):
             if not isinstance(token, str) or not hmac.compare_digest(
                 token.encode(), result["token"].encode()
             ):
-                raise RequestError("Wynik się zmienił. Wygeneruj nowy podgląd.")
+                raise RequestError("stalePreview")
             deleted = delete_candidates(db, candidates)
             if deleted != result["candidates"]:
-                raise RequestError("Wynik się zmienił. Wygeneruj nowy podgląd.")
+                raise RequestError("stalePreview")
             return {"deleted": deleted}
         return result

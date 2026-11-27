@@ -1,0 +1,44 @@
+# Recorder History
+
+[Polski](DOCS.md)
+
+Recorder History adds a sidebar panel to Home Assistant OS. It supports the current Recorder schema on SQLite and MariaDB on amd64 and aarch64.
+
+## Installation
+
+Add the Git repository under **Settings → Apps → Install app → Repositories**. Install **Recorder History**, start it, and open its web interface. Enable **Show in sidebar** to pin the panel.
+
+For a local install, copy `recorder_history` to the `local_apps` Samba share or to `/local_apps` from Terminal & SSH. Older installations may use `addons`. Check for updates in the app store, then install **Recorder History** from **Local apps**.
+
+## Configuration
+
+- Set `backend: sqlite` for the default Recorder database. The `database` option is a path relative to the Home Assistant configuration directory and defaults to `home-assistant_v2.db`.
+- Cleanup is disabled by default. Back up Recorder before your first cleanup. To enable deletion, set `enable_cleanup: true` and restart the app.
+
+### MariaDB
+
+Set `backend: mariadb` and enter the connection details for the database used by Recorder.
+
+```yaml
+backend: mariadb
+mariadb_host: core-mariadb
+mariadb_port: 3306
+mariadb_database: homeassistant
+mariadb_user: homeassistant
+enable_cleanup: false
+```
+
+Enter the password in `mariadb_password` or use a `!secret` reference in YAML mode. Save and restart the app. Reports and previews require `SELECT` on `states`, `states_meta`, and `state_attributes`. Cleanup also requires `UPDATE` and `DELETE` on `states`. Tables must use InnoDB. For a server with a trusted TLS certificate, set `mariadb_tls: true` and use the hostname on the certificate.
+
+## Using the dashboard
+
+The dashboard uses the first supported language in your browser preferences and falls back to English. Choose **English** or **Polski** in the language selector to override it. The panel remembers the choice in browser storage when available.
+
+- **Size report** counts entries and estimates size by entity. Logical size counts attributes for every entry. The size with sharing counts each shared attribute record once across the range. Estimates exclude database indexes, page overhead, and free space.
+- **Variation and duplicate analysis** estimates the share of the selected history that can be removed. The numeric delta uses the entity’s units. The comparison uses the last retained state and requires identical stored attributes. Text states must match exactly. The first and last entries in the selected range are retained.
+- **Remove a specific state** matches the entire value, including case and spaces. For both cleanup operations, select at least one entity. The two most recently written entries per entity are protected.
+- Dates use the browser time zone. The start is inclusive and the end is exclusive. Leave both dates blank to include all available history.
+
+After confirmation, the app recomputes the candidates in a database transaction. If the candidate set changes, generate a new preview. Cleanup clears references to deleted Recorder rows and can affect the activity log. Long-term statistics are stored separately. Recorder manages orphaned shared attributes. The database can reuse freed space and its file size may stay the same.
+
+Rechecking and deleting a large range can delay Recorder writes. Begin with one entity and a short range when working with a large database.

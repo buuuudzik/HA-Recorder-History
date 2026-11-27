@@ -11,7 +11,6 @@ REQUIRED = {
     "states_meta": {"metadata_id", "entity_id"},
     "state_attributes": {"attributes_id", "shared_attrs"},
 }
-SCHEMA_ERROR = "Nieobsługiwany schemat bazy Recorder."
 
 
 class RequestError(ValueError):
@@ -44,10 +43,10 @@ class SQLite:
                 for table, required in REQUIRED.items():
                     columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
                     if not required <= columns:
-                        raise RequestError(SCHEMA_ERROR)
+                        raise RequestError("unsupportedSchema")
                 yield SQLiteSession(db)
         except (sqlite3.Error, OSError) as error:
-            raise DatabaseError(f"Błąd SQLite ({getattr(error, 'sqlite_errorname', 'plik bazy')}).") from None
+            raise DatabaseError(f"SQLite: {getattr(error, 'sqlite_errorname', 'database file')}") from None
 
 
 class SQLiteSession:
@@ -104,8 +103,8 @@ class MariaDB:
                         connection.rollback()
                     raise
         except pymysql.MySQLError as error:
-            code = error.args[0] if error.args and isinstance(error.args[0], int) else "połączenie"
-            raise DatabaseError(f"Błąd MariaDB ({code}).") from None
+            code = error.args[0] if error.args and isinstance(error.args[0], int) else "connection"
+            raise DatabaseError(f"MariaDB: {code}") from None
 
 
 class MariaSession:
@@ -138,7 +137,7 @@ class MariaSession:
             if not required <= {row["name"] for row in rows} or any(
                 row["engine"] != "InnoDB" for row in rows
             ):
-                raise RequestError(SCHEMA_ERROR + " MariaDB wymaga tabel InnoDB.")
+                raise RequestError("requiresInnoDB")
 
 
 def from_options(options, config_root):
@@ -147,5 +146,5 @@ def from_options(options, config_root):
     root = Path(config_root).resolve()
     path = (root / options["database"]).resolve()
     if not path.is_relative_to(root) or path == root:
-        raise ValueError("Ścieżka SQLite musi wskazywać plik w katalogu konfiguracji Home Assistant.")
+        raise ValueError("The SQLite path must point to a file in the Home Assistant configuration directory.")
     return SQLite(path)

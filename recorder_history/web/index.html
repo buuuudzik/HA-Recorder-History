@@ -1,69 +1,80 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Recorder History</title>
   <link rel="stylesheet" href="./style.css">
+  <script src="./i18n.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
   <main>
-    <header><h1>Recorder History</h1>
-      <p>Sprawdź, ile miejsca zajmuje historia encji, i wybierz wpisy do uporządkowania.</p>
+    <header>
+      <div class="header-row">
+        <h1>Recorder History</h1>
+        <label class="language">
+          <span data-i18n="language">Language</span>
+          <select id="language">
+            <option value="en" lang="en">English</option>
+            <option value="pl" lang="pl">Polski</option>
+          </select>
+        </label>
+      </div>
+      <p data-i18n="intro">See how much space entity history uses and choose which entries to clean up.</p>
     </header>
     <form id="query">
       <section aria-labelledby="scope-title">
-        <h2 id="scope-title">Zakres historii</h2>
-        <label for="entities">Identyfikatory encji</label>
+        <h2 id="scope-title" data-i18n="scope">History range</h2>
+        <label for="entities" data-i18n="entityIds">Entity IDs</label>
         <textarea id="entities" rows="3" placeholder="sensor.temperature&#10;sensor.humidity"></textarea>
-        <p class="hint">Oddziel identyfikatory przecinkiem lub nowym wierszem. Puste pole obejmuje wszystkie encje w raporcie.</p>
+        <p class="hint" data-i18n="entitiesHint">Separate IDs with commas or new lines. Leave blank to report on all entities.</p>
         <div class="grid">
-          <label>Od <input type="datetime-local" id="start"></label>
-          <label>Do <input type="datetime-local" id="end"></label>
+          <label><span data-i18n="from">From</span> <input type="datetime-local" id="start"></label>
+          <label><span data-i18n="to">To</span> <input type="datetime-local" id="end"></label>
         </div>
-        <p class="hint" id="time-info">Puste daty oznaczają całą dostępną historię. Koniec przedziału jest wyłączny.</p>
+        <p class="hint" id="time-info"></p>
       </section>
       <section aria-labelledby="operation-title">
-        <h2 id="operation-title">Operacja</h2>
-        <label for="operation">Wybierz operację</label>
+        <h2 id="operation-title" data-i18n="operation">Operation</h2>
+        <label for="operation" data-i18n="selectOperation">Choose an operation</label>
         <select id="operation">
-          <option value="report">Raport rozmiaru</option>
-          <option value="simplify">Analiza zmienności i duplikatów</option>
-          <option value="remove">Usuwanie wybranego stanu</option>
+          <option value="report" data-i18n="sizeReport">Size report</option>
+          <option value="simplify" data-i18n="simplify">Variation and duplicate analysis</option>
+          <option value="remove" data-i18n="removeState">Remove a specific state</option>
         </select>
         <div id="delta-settings" hidden>
-          <label for="delta">Maksymalne odchylenie (delta)</label>
+          <label for="delta" data-i18n="delta">Maximum deviation (delta)</label>
           <input id="delta" type="text" inputmode="decimal" value="0">
-          <p class="hint">Podaj deltę w jednostce encji. Analiza zachowuje zmiany atrybutów i porównuje wartości z ostatnim zachowanym wpisem. Zero dopuszcza tylko równe wartości.</p>
+          <p class="hint" data-i18n="deltaHint">Enter the delta in the entity’s units. The analysis preserves attribute changes and compares each value with the last retained entry. Zero matches only equal values.</p>
         </div>
         <div id="state-settings" hidden>
-          <label for="state">Dokładna wartość stanu</label>
+          <label for="state" data-i18n="exactState">Exact state value</label>
           <input id="state" maxlength="255" value="unavailable">
-          <p class="hint">Wielkość liter i spacje mają znaczenie.</p>
+          <p class="hint" data-i18n="caseHint">Case and spaces matter.</p>
         </div>
-        <button id="submit" type="submit">Generuj raport</button>
+        <button id="submit" type="submit" data-i18n="generate">Generate report</button>
       </section>
     </form>
     <p id="status" role="status" aria-live="polite"></p>
     <section id="result" aria-labelledby="result-title" hidden>
-      <h2 id="result-title">Wynik</h2>
+      <h2 id="result-title" data-i18n="result">Result</h2>
       <div class="metrics" id="metrics"></div>
       <p class="hint" id="result-note"></p>
       <div id="table" class="table-scroll"></div>
       <div id="sample" class="table-scroll"></div>
       <div id="cleanup" hidden>
         <p id="cleanup-note"></p>
-        <button id="delete" class="danger" type="button" hidden>Usuń wpisy</button>
+        <button id="delete" class="danger" type="button" hidden data-i18n="deleteEntries">Delete entries</button>
       </div>
     </section>
     <dialog id="confirm">
       <form method="dialog">
-        <h2>Potwierdź usunięcie</h2>
+        <h2 data-i18n="confirmDelete">Confirm deletion</h2>
         <p id="confirm-note"></p>
         <div class="actions">
-          <button value="cancel" autofocus>Anuluj</button>
-          <button value="delete" class="danger">Usuń trwale</button>
+          <button value="cancel" autofocus data-i18n="cancel">Cancel</button>
+          <button value="delete" class="danger" data-i18n="deletePermanently">Delete permanently</button>
         </div>
       </form>
     </dialog>
