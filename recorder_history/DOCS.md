@@ -70,3 +70,5 @@ Po ukończeniu operacji panel pokazuje jej czas trwania. Dla czyszczenia zlecane
 - Wykaz można przeszukać, posortować po liczbie wpisów lub rozmiarze i ograniczyć do encji bez pomiaru. Ikona ⟳ przy encji odświeża jej pomiar, a ↗ wpisuje ją w formularzu, skąd można uruchomić szczegółowy raport lub analizę.
 
 Pomiar zawiera liczbę wpisów, rozmiar logiczny, rozmiar z uwzględnieniem współdzielonych atrybutów i datę pomiaru. Wykaz przechowuje ostatni zakończony pomiar każdej encji i pozostaje dostępny po restarcie. Dane dotyczą całej dostępnej historii z chwili pomiaru.
+
+Przycisk **Wstrzymaj** przy pasku postępu pozwala zakończyć bieżący pomiar i zatrzymać się przed następną encją. **Wznów analizę** kontynuuje to samo zadanie. Pauza działa także po odświeżeniu panelu, dopóki aplikacja działa.

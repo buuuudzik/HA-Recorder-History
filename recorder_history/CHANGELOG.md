@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.3
+
+- Pause and resume sequential entity inventory scans.
+- Wstrzymywanie i wznawianie analizy wykazu encji.
+
 ## 0.6.2
 
 - Show friendly entity names alongside Recorder entity IDs.

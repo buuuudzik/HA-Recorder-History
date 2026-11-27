@@ -443,6 +443,7 @@ let historyRequest = 0;
 let selectedHistory;
 let refreshingActive = false;
 let cancelling = false;
+let changingPause = false;
 
 function operationLabel(entry) {
   if (entry.operation === "inventory" && entry.scope?.mode) return t(inventoryModeKeys[entry.scope.mode]);
@@ -720,8 +721,17 @@ function renderInventoryProgress() {
   $("inventory-progress").hidden = !job;
   if (!job) return;
   const { progress } = job;
-  $("inventory-progress-label").textContent = job.cancelling ? t("jobCancelling")
-    : progress ? t("inventoryProgress", { ...progress, entity: progress.entity ?? "—" }) : t(job.stage);
+  const pause = $("inventory-pause");
+  const resume = job.pause_state === "paused" || job.pause_state === "requested";
+  const progressText = progress ? t("inventoryProgress", { ...progress, entity: progress.entity ?? "—" }) : t(job.stage);
+  const state = job.cancelling ? "jobCancelling"
+    : job.pause_state === "paused" ? "inventoryPaused"
+      : job.pause_state === "requested" ? "inventoryPauseRequested" : undefined;
+  $("inventory-progress-label").textContent = state ? `${t(state)} · ${progressText}` : progressText;
+  pause.hidden = !job.pausable;
+  pause.disabled = changingPause || cancelling;
+  pause.textContent = resume ? "▶" : "Ⅱ";
+  labelIcon(pause, t(resume ? "resumeInventory" : "pauseInventory"));
   $("inventory-cancel").disabled = !job.cancellable || cancelling;
   const bar = $("inventory-progress-bar");
   if (progress) {
@@ -819,6 +829,22 @@ function inventoryFilterChanged() {
   inventorySearchTimer = setTimeout(() => refreshInventory(0), 180);
 }
 
+$("inventory-pause").addEventListener("click", async () => {
+  if (!active?.pausable || changingPause || cancelling) return;
+  const { id, pause_state: state } = active;
+  const action = state === "running" ? "pause" : "resume";
+  changingPause = true;
+  renderInventoryProgress();
+  try {
+    const updated = await changeJob(`./api/jobs/${encodeURIComponent(id)}/${action}`, "POST");
+    if (active?.id === id) active = updated;
+  } catch (error) {
+    inventoryError = { key: error.message };
+  } finally {
+    changingPause = false;
+    renderInventory();
+  }
+});
 $("discover-entities").addEventListener("click", () => scanInventory("discover"));
 $("scan-missing").addEventListener("click", () => scanInventory("missing"));
 $("scan-all").addEventListener("click", () => scanInventory("all"));

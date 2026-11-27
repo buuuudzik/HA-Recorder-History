@@ -16,7 +16,7 @@ class JobCancelled(Exception):
 
 
 class JobControl:
-    def __init__(self, job_id, operation, applying, backend):
+    def __init__(self, job_id, operation, applying, backend, pausable=False):
         self.id = job_id
         self.operation = operation
         self.applying = applying
@@ -25,6 +25,9 @@ class JobControl:
         self.started_monotonic = time.monotonic()
         self.cancelled = threading.Event()
         self.lock = threading.Lock()
+        self.condition = threading.Condition(self.lock)
+        self.pausable = pausable
+        self.pause_state = "running"
         self.interrupt = None
         self.cancellable = True
         self.stage = "starting"
@@ -46,10 +49,11 @@ class JobControl:
                 self.interrupt = None
 
     def cancel(self):
-        with self.lock:
+        with self.condition:
             if not self.cancellable or self.cancelled.is_set():
                 return False
             self.cancelled.set()
+            self.condition.notify_all()
             logging.info("Job %s: cancellation requested", self.id)
             if self.interrupt:
                 try:
@@ -59,10 +63,35 @@ class JobControl:
                                     self.id, type(error).__name__)
             return True
 
+    def set_paused(self, paused):
+        with self.condition:
+            if not self.pausable or not self.cancellable or self.cancelled.is_set():
+                return False
+            if paused and self.pause_state == "running":
+                self.pause_state = "requested"
+                logging.info("Job %s: pause requested", self.id)
+            elif not paused and self.pause_state != "running":
+                self.pause_state = "running"
+                self.condition.notify_all()
+                logging.info("Job %s: resumed", self.id)
+            return True
+
+    def begin_entity(self, done, total, entity):
+        with self.condition:
+            self.check()
+            while self.pause_state != "running":
+                if self.pause_state == "requested":
+                    self.pause_state = "paused"
+                    logging.info("Job %s: paused before the next entity (%s/%s done)", self.id, done, total)
+                self.condition.wait()
+                self.check()
+            self.progress = (done, total, entity)
+
     def finish(self):
         with self.lock:
             self.check()
             self.cancellable = False
+            self.pause_state = "running"
             self.stage = "finishing"
 
     @contextmanager
@@ -83,6 +112,8 @@ class JobControl:
                 "backend": self.backend, "started": self.started, "stage": self.stage,
                 "cancellable": self.cancellable and not self.cancelled.is_set(),
                 "cancelling": self.cancelled.is_set(),
+                "pausable": self.pausable and self.cancellable and not self.cancelled.is_set(),
+                "pause_state": self.pause_state,
                 "progress": dict(zip(("done", "total", "entity"), progress)) if progress else None}
 
 

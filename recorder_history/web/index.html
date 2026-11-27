@@ -123,7 +123,10 @@
           <div id="inventory-progress" hidden>
             <div class="field-heading">
               <p id="inventory-progress-label" class="hint"></p>
-              <button id="inventory-cancel" class="icon-button danger" type="button" data-tooltip="cancelJob">✕</button>
+              <div class="history-actions">
+                <button id="inventory-pause" class="icon-button" type="button" data-tooltip="pauseInventory" hidden>Ⅱ</button>
+                <button id="inventory-cancel" class="icon-button danger" type="button" data-tooltip="cancelJob">✕</button>
+              </div>
             </div>
             <progress id="inventory-progress-bar" aria-labelledby="inventory-progress-label"></progress>
           </div>

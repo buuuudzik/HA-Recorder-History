@@ -68,3 +68,5 @@ Completed operations show their duration. For a Recorder purge, the panel shows 
 - Search by entity ID, sort by entry count or size, or show only entities without measurements. On a row, ⟳ refreshes one entity and ↗ opens it in the report form for further analysis.
 
 Each saved measurement shows entry count, logical size, size with shared attributes, and measurement time. The last completed measurement for each entity survives app restarts and reflects its full history at the time of measurement.
+
+Use **Pause** next to the progress bar to finish the current measurement and pause before the next entity. **Continue analysis** resumes the same job. The pause survives a dashboard reload while the app keeps running.

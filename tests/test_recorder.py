@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
@@ -332,3 +333,36 @@ class RecorderTest(unittest.TestCase):
             self.assertFalse(history.get("recent")["stale"])
             self.assertFalse(history.get("purge")["stale"])
             self.assertEqual(history.get("purge")["duration"], 2.5)
+
+    def test_inventory_pause_resume_and_cancel(self):
+        def wait_for_state(control, state):
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and control.pause_state != state:
+                time.sleep(.005)
+            self.assertEqual(control.snapshot()["pause_state"], state)
+
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            job = JobControl("pause", "inventory", False, "SQLite", pausable=True)
+            job.begin_entity(0, 3, "sensor.first")
+            self.assertTrue(job.set_paused(True))
+            self.assertEqual(job.snapshot()["progress"]["entity"], "sensor.first")
+            job.progress = (1, 3, None)
+            next_entity = worker.submit(job.begin_entity, 1, 3, "sensor.second")
+            try:
+                wait_for_state(job, "paused")
+                self.assertFalse(next_entity.done())
+                self.assertEqual(job.snapshot()["progress"]["done"], 1)
+            finally:
+                job.set_paused(False)
+            next_entity.result(timeout=2)
+            self.assertEqual(job.snapshot()["progress"]["entity"], "sensor.second")
+
+            self.assertTrue(job.set_paused(True))
+            third = worker.submit(job.begin_entity, 2, 3, "sensor.third")
+            try:
+                wait_for_state(job, "paused")
+            finally:
+                job.cancel()
+            with self.assertRaises(JobCancelled):
+                third.result(timeout=2)
+            self.assertFalse(job.set_paused(False))

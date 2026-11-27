@@ -51,7 +51,8 @@ class Server(ThreadingHTTPServer):
                          if not entry[1].done() or now - entry[0] < 3600}
             if self.active_job and not self.active_job[1].done():
                 raise RequestError("jobBusy")
-            job = JobControl(secrets.token_urlsafe(24), operation, "token" in payload, self.backend.name)
+            job = JobControl(secrets.token_urlsafe(24), operation, "token" in payload, self.backend.name,
+                             pausable=operation == "inventory" and payload.get("mode") in ("all", "missing"))
             self.history.start(job, payload)
             if len(self.jobs) >= 32:
                 del self.jobs[next(iter(self.jobs))]
@@ -212,16 +213,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, result)
 
     def do_POST(self):
-        if self.path.startswith("/api/jobs/") and self.path.endswith("/cancel"):
-            if self.headers.get("X-Recorder-Request") != "1":
-                self.send_json(403, {"error": "invalidFormat"})
-                return
-            job_id = self.path.removeprefix("/api/jobs/").removesuffix("/cancel")
-            job = self.server.get_active()
-            if not job or job.id != job_id or not job.cancel():
-                self.send_json(409, {"error": "cannotCancel"})
-                return
-            self.send_json(202, job.snapshot())
+        job_path = self.path.removeprefix("/api/jobs/") if self.path.startswith("/api/jobs/") else ""
+        job_id, _, action = job_path.partition("/")
+        if action in ("cancel", "pause", "resume"):
+            self.control_job(job_id, action)
             return
         if self.path not in ("/api/jobs", "/api/entities/expand"):
             self.send_json(404, {"error": "notFound"})
@@ -261,6 +256,19 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(503, {"error": "historyError"})
         else:
             self.send_json(202, {"job": job_id})
+
+    def control_job(self, job_id, action):
+        if self.headers.get("X-Recorder-Request") != "1":
+            self.send_json(403, {"error": "invalidFormat"})
+            return
+        job = self.server.get_active()
+        accepted = job and job.id == job_id and (
+            job.cancel() if action == "cancel" else job.set_paused(action == "pause")
+        )
+        if not accepted:
+            self.send_json(409, {"error": "cannotCancel" if action == "cancel" else "cannotChangePause"})
+            return
+        self.send_json(202, job.snapshot())
 
     def do_DELETE(self):
         if not self.path.startswith("/api/history/"):

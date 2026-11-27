@@ -163,7 +163,12 @@ const messages = {
     "nextPage": "Next page",
     "sectionNavigation": "Go to a section",
     "queryTools": "Report and cleanup tools",
-    "scanAllLabel": "Analyze all"
+    "scanAllLabel": "Analyze all",
+    "pauseInventory": "Pause after the current entity",
+    "resumeInventory": "Continue analysis",
+    "inventoryPauseRequested": "Pausing after the current entity",
+    "inventoryPaused": "Analysis paused",
+    "cannotChangePause": "This operation can no longer be paused or resumed."
   },
   "pl": {
     "language": "Język",
@@ -327,6 +332,11 @@ const messages = {
     "nextPage": "Następna strona",
     "sectionNavigation": "Przejdź do sekcji",
     "queryTools": "Raporty i czyszczenie",
-    "scanAllLabel": "Analizuj wszystko"
+    "scanAllLabel": "Analizuj wszystko",
+    "pauseInventory": "Wstrzymaj po bieżącej encji",
+    "resumeInventory": "Wznów analizę",
+    "inventoryPauseRequested": "Pauza po bieżącej encji",
+    "inventoryPaused": "Analiza wstrzymana",
+    "cannotChangePause": "Tej operacji nie można już wstrzymać ani wznowić."
   }
 };

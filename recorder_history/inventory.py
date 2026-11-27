@@ -89,8 +89,7 @@ class Inventory:
         if total:
             with control.phase("inventoryScanning"):
                 for done, entity in enumerate(selected):
-                    control.check()
-                    control.progress = (done, total, entity)
+                    control.begin_entity(done, total, entity)
                     self.measure(entity, control)
                     control.progress = (done + 1, total, None)
         control.finish()
