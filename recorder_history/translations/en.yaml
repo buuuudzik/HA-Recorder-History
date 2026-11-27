@@ -26,3 +26,9 @@ configuration:
   mariadb_tls:
     name: Verify MariaDB TLS
     description: Require a TLS connection with a trusted certificate that matches the server hostname.
+  repack_data_free_sensor:
+    name: MariaDB data volume free space sensor
+    description: Home Assistant sensor reporting free bytes or a byte-based unit on the actual MariaDB data volume.
+  repack_temp_free_sensor:
+    name: MariaDB temporary volume free space sensor
+    description: Home Assistant sensor reporting free space on the MariaDB temporary volume. If multiple temporary volumes are used, report the smallest available value.

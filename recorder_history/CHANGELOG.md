@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.7.0
+
+- Maintenance tab with Recorder repack, automatic disk preflight, and backup confirmation.
+- Zakładka konserwacji z poleceniem repack, kontrolą miejsca i potwierdzeniem kopii zapasowej.
+
 ## 0.6.10
 
 - Show color-coded size badges for marked inventory entities.

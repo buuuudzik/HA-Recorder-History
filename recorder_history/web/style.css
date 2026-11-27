@@ -279,3 +279,17 @@ dialog::backdrop { background: #06171999; }
   font-weight: 650;
   white-space: nowrap;
 }
+
+#repack-section { max-width: 66rem; }
+.maintenance-warning {
+  padding: .65rem .75rem;
+  border-inline-start: 3px solid var(--large-ink);
+  background: var(--large-soft);
+  color: var(--large-ink);
+  border-radius: .45rem;
+}
+#repack-days { max-width: 23rem; }
+.repack-confirmation { margin: .75rem 0 .35rem; align-items: start; white-space: normal; }
+.repack-confirmation input { flex: none; min-inline-size: 1rem; margin-top: .25em; }
+.repack-confirmation span { min-width: 0; overflow-wrap: anywhere; }
+#repack-space span { overflow-wrap: anywhere; }

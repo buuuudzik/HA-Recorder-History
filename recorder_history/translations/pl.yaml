@@ -26,3 +26,9 @@ configuration:
   mariadb_tls:
     name: Weryfikuj TLS dla MariaDB
     description: Wymagaj połączenia TLS z zaufanym certyfikatem zgodnym z nazwą hosta.
+  repack_data_free_sensor:
+    name: Czujnik wolnego miejsca na dysku danych MariaDB
+    description: Podaj encję Home Assistant raportującą wolne miejsce w bajtach lub ich wielokrotnościach na rzeczywistym dysku danych MariaDB.
+  repack_temp_free_sensor:
+    name: Czujnik wolnego miejsca na dysku plików tymczasowych MariaDB
+    description: Podaj encję Home Assistant raportującą miejsce na dysku plików tymczasowych MariaDB. Dla kilku dysków czujnik powinien raportować najmniejszą dostępną wartość.

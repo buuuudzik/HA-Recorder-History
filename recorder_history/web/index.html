@@ -32,6 +32,8 @@
         tabindex="-1" data-i18n="inventoryTitle">Entity inventory</button>
       <button id="tab-history" role="tab" type="button" aria-selected="false" aria-controls="panel-history"
         tabindex="-1" data-i18n="historyTitle">Operation history</button>
+      <button id="tab-repack" role="tab" type="button" aria-selected="false" aria-controls="panel-repack"
+        tabindex="-1" data-i18n="repackTab">Maintenance</button>
     </div>
     <p id="clipboard-status" class="visually-hidden" role="status"></p>
     <div id="panel-analysis" class="tab-panel" role="tabpanel" aria-labelledby="tab-analysis">
@@ -180,6 +182,35 @@
           <p id="history-stale" class="hint" data-i18n="historyStaleNote" hidden>A later cleanup may have changed this result.</p>
           <button id="repeat-purge" type="button" data-i18n="repeatPurge" hidden>Prepare a new deletion</button>
         </div>
+      </section>
+    </div>
+    <div id="panel-repack" class="tab-panel" role="tabpanel" aria-labelledby="tab-repack" hidden>
+      <section id="repack-section" aria-labelledby="repack-title">
+        <div class="section-heading">
+          <h2 id="repack-title" data-i18n="repackTitle">Repack Recorder database</h2>
+          <button id="check-repack" class="icon-button" type="button" data-icon="refresh"
+            data-tooltip="repackCheck"></button>
+        </div>
+        <p class="maintenance-warning" data-i18n="repackWarning">Repack can slow Home Assistant and temporarily use additional disk space.</p>
+        <p class="hint" data-i18n="repackSpaceHint"></p>
+        <div id="repack-space" class="metrics" hidden></div>
+        <p id="repack-check-status" role="status"></p>
+        <form id="repack-form">
+          <label for="repack-days" data-i18n="repackKeepDays">Days to retain</label>
+          <input id="repack-days" type="number" min="1" max="365000" step="1"
+            data-placeholder="repackKeepAll" placeholder="Keep existing history">
+          <p class="hint" data-i18n="repackRetentionHint"></p>
+          <label class="checkbox-label repack-confirmation">
+            <input id="repack-confirmed" type="checkbox">
+            <span data-i18n="repackAcknowledge"></span>
+          </label>
+          <button id="start-repack" type="submit" data-i18n="repackStart" disabled>Queue repack</button>
+        </form>
+        <div class="field-heading" id="repack-active" hidden>
+          <p id="repack-phase" class="hint"></p>
+          <button id="repack-cancel" class="icon-button danger" type="button" data-icon="close" data-tooltip="cancelJob"></button>
+        </div>
+        <p id="repack-status" role="status"></p>
       </section>
     </div>
     <dialog id="confirm">

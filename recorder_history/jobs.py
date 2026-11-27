@@ -252,7 +252,7 @@ class History:
     @staticmethod
     def bounds(entry):
         scope = json.loads(entry["scope"])
-        if entry["operation"] == "purge" and "keep_days" in scope:
+        if entry["operation"] in ("purge", "repack") and "keep_days" in scope:
             anchor = entry["finished"] if entry["applying"] else entry["started"]
             return None, anchor - scope["keep_days"] * 86400
         return scope.get("start"), scope.get("end")
@@ -261,18 +261,21 @@ class History:
         if not (saved.get("deleted", 0) > 0 or saved.get("queued")):
             return
         job = db.execute("SELECT * FROM history WHERE id = ?", (job_id,)).fetchone()
+        global_purge = job["operation"] == "repack"
+        if global_purge and json.loads(job["scope"]).get("keep_days", 365000) >= 365000:
+            return
         start, end = self.bounds(job)
         earlier = db.execute("""
             SELECT h.id, h.started, h.finished, h.operation, h.applying, h.scope
             FROM history h
             WHERE h.id != ? AND h.backend = ? AND h.finished <= ?
               AND h.status IN ('completed', 'queued') AND h.stale = 0
-              AND EXISTS (
+              AND (? OR EXISTS (
                   SELECT 1 FROM history_entities affected
                   JOIN history_entities previous ON previous.entity = affected.entity
                   WHERE affected.history_id = ? AND previous.history_id = h.id
-              )
-        """, (job_id, job["backend"], job["started"], job_id)).fetchall()
+              ))
+        """, (job_id, job["backend"], job["started"], global_purge, job_id)).fetchall()
         stale = []
         for entry in earlier:
             previous_start, previous_end = self.bounds(entry)

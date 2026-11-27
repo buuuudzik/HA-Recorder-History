@@ -80,3 +80,11 @@ Use the inward arrows to mark an entity as small. The inventory hides marked ent
 Use the outward arrows to mark an entity as **very large**. These entries remain visible by default and can be isolated with **Only very large**. Click the button again to clear the mark. Each entity can have one size mark.
 
 After cleanup has finished, use the target icon on an entity to measure and save its baseline. Later refreshes show the change in entry count and estimated size with shared attributes. You can sort the inventory by size growth. Use the funnel icon to refresh every entity matching the current search and filters, including those on later pages.
+
+## Database maintenance
+
+The **Maintenance** tab submits the built-in `recorder.purge` action with `repack: true`. Enable `enable_cleanup`, make a backup, and confirm the app points to Recorder’s active database. Entering a retention period removes older data across the entire database. Leaving it blank sends 365,000 days to retain existing Home Assistant history.
+
+Each checked volume needs at least twice the estimated database size plus 512 MiB of free space. For SQLite the app checks the database volume directly. For MariaDB, configure `repack_data_free_sensor` and `repack_temp_free_sensor` with sensors that report free space on the actual MariaDB data and temporary volumes. Use bytes or a supported byte-based unit, such as GB or GiB. If both directories share one volume, the two settings can use the same sensor. If MariaDB uses multiple temporary volumes, use a sensor reporting the smallest available space. Unavailable readings, readings older than five minutes, or insufficient free space block repack.
+
+The app checks space again just before submitting. Recorder executes the job in the background. Free space can change before the rebuild starts. [Disk space requirements](https://www.home-assistant.io/integrations/recorder/#disk-space-requirements) · [Recorder action](https://www.home-assistant.io/actions/recorder.purge/)

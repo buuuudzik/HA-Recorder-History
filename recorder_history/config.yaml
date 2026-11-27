@@ -1,5 +1,5 @@
 name: Recorder History
-version: "0.6.10"
+version: "0.7.0"
 slug: recorder_history
 description: Report, analyze, and clean up Home Assistant Recorder history
 arch:
@@ -33,3 +33,5 @@ schema:
   mariadb_tls: bool
   database: str
   enable_cleanup: bool
+  repack_data_free_sensor: "str?"
+  repack_temp_free_sensor: "str?"

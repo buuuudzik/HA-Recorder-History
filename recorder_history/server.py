@@ -15,6 +15,7 @@ from database import DatabaseError, RequestError, from_options
 from ha_recorder import get_entity_names
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
+from maintenance import Repack
 from recorder import ENTITY_ID, OPERATIONS, expand_entities, run
 
 WEB = Path(__file__).with_name("web")
@@ -25,9 +26,10 @@ INGRESS_IP = "172.30.32.2"
 
 
 class Server(ThreadingHTTPServer):
-    def __init__(self, address, backend, cleanup, history_path, ingress_ip=INGRESS_IP):
+    def __init__(self, address, backend, cleanup, history_path, ingress_ip=INGRESS_IP, options=None):
         self.history = History(history_path)
         self.inventory = Inventory(self.history, backend)
+        self.repack = Repack(backend, cleanup, options or {})
         super().__init__(address, Handler)
         self.backend = backend
         self.cleanup = cleanup
@@ -43,7 +45,7 @@ class Server(ThreadingHTTPServer):
 
     def submit(self, payload):
         operation = payload.get("operation")
-        if operation not in (*OPERATIONS, "inventory"):
+        if operation not in (*OPERATIONS, "inventory", "repack"):
             raise RequestError("invalidOperation")
         with self.lock:
             now = time.monotonic()
@@ -51,7 +53,8 @@ class Server(ThreadingHTTPServer):
                          if not entry[1].done() or now - entry[0] < 3600}
             if self.active_job and not self.active_job[1].done():
                 raise RequestError("jobBusy")
-            job = JobControl(secrets.token_urlsafe(24), operation, "token" in payload, self.backend.name,
+            job = JobControl(secrets.token_urlsafe(24), operation, "token" in payload or operation == "repack",
+                             self.backend.name,
                              pausable=operation == "inventory" and payload.get("mode") in ("all", "missing", "filtered"),
                              scannable=operation == "inventory" and payload.get("mode") in ("all", "missing", "single", "filtered"))
             self.history.start(job, payload)
@@ -87,6 +90,8 @@ class Server(ThreadingHTTPServer):
             job.check()
             if job.operation == "inventory":
                 result = self.inventory.run(payload, job)
+            elif job.operation == "repack":
+                result = self.repack.run(payload, job)
             else:
                 result = run(self.backend, payload, self.secret, self.cleanup, job)
             result["duration"] = time.monotonic() - job.started_monotonic
@@ -153,6 +158,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"cleanup": self.server.cleanup})
         elif path == "/api/entity-names":
             self.send_json(200, {"names": get_entity_names()})
+        elif path == "/api/repack":
+            try:
+                self.send_json(200, self.server.repack.space())
+            except RequestError as error:
+                self.send_json(400, {"error": str(error)})
+            except DatabaseError as error:
+                self.send_json(503, {"error": "databaseError", "detail": str(error)})
         elif path == "/api/active":
             job = self.server.get_active()
             self.send_json(200, {"active": job.snapshot() if job else None})
@@ -324,7 +336,7 @@ def main():
     options = json.loads(Path("/data/options.json").read_text())
     backend = from_options(options, "/homeassistant")
     with Server(("0.0.0.0", 8099), backend, options.get("enable_cleanup") is True,
-                "/data/report-history.sqlite3") as server:
+                "/data/report-history.sqlite3", options=options) as server:
         logging.info("Recorder History is listening on port 8099.")
         server.serve_forever()
 

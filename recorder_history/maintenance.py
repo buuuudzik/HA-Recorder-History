@@ -1,0 +1,117 @@
+"""Check temporary disk headroom before requesting a Recorder repack."""
+
+import logging
+import math
+import shutil
+import time
+from datetime import datetime
+
+from database import MariaDB, RequestError, SQLite
+from ha_recorder import queue_repack, read_entity_state
+from recorder import ENTITY_ID
+
+RESERVE_BYTES = 512 * 1024 * 1024
+MAX_KEEP_DAYS = 365000
+MAX_SENSOR_AGE = 300
+BYTE_UNITS = {"B": 1, "kB": 1000, "KB": 1000, "MB": 1000**2, "GB": 1000**3, "TB": 1000**4,
+              "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3, "TiB": 1024**4}
+
+
+def sensor_free_bytes(entity, now):
+    try:
+        state = read_entity_state(entity)
+        updated = state.get("last_reported") or state["last_updated"]
+        observed = datetime.fromisoformat(updated)
+        if observed.utcoffset() is None:
+            raise ValueError
+        age = now - observed.timestamp()
+        value = float(state["state"]) * BYTE_UNITS[state["attributes"]["unit_of_measurement"]]
+        if not -10 <= age <= MAX_SENSOR_AGE or not math.isfinite(value) or not 0 <= value <= 2**63 - 1:
+            raise ValueError
+        return int(value)
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, OverflowError):
+        raise RequestError("repackSensorInvalid") from None
+
+
+class Repack:
+    def __init__(self, backend, cleanup, options):
+        self.backend = backend
+        self.cleanup = cleanup
+        self.sensors = {
+            "repackDataDisk": options.get("repack_data_free_sensor"),
+            "repackTempDisk": options.get("repack_temp_free_sensor"),
+        }
+
+    def space(self, control=None):
+        if isinstance(self.backend, SQLite):
+            with self.backend.transaction(write=False, control=control, finalize=False):
+                pass
+            path = self.backend.path
+            try:
+                allocated = path.stat().st_size
+                for suffix in ("-wal", "-journal"):
+                    try:
+                        allocated += path.with_name(path.name + suffix).stat().st_size
+                    except FileNotFoundError:
+                        pass
+                volumes = [{"label": "repackDataDisk", "free": shutil.disk_usage(path.parent).free}]
+            except OSError:
+                raise RequestError("repackSpaceUnavailable") from None
+        elif isinstance(self.backend, MariaDB):
+            with self.backend.transaction(write=False, control=control, finalize=False) as db:
+                rows, _ = db.execute("""
+                    SELECT SUM(COALESCE(DATA_LENGTH,0) + COALESCE(INDEX_LENGTH,0)) AS allocated
+                    FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
+                """)
+            allocated = int(rows[0]["allocated"] or 0)
+            values = {}
+            volumes = []
+            now = time.time()
+            valid = all(isinstance(entity, str) and ENTITY_ID.fullmatch(entity) for entity in self.sensors.values())
+            if not valid:
+                return self.result(allocated, volumes, "repackSensorsRequired")
+            for label, entity in self.sensors.items():
+                if control:
+                    control.check()
+                if entity not in values:
+                    try:
+                        values[entity] = sensor_free_bytes(entity, now)
+                    except RequestError:
+                        values[entity] = None
+                volumes.append({"label": label, "free": values[entity], "sensor": entity})
+            if any(volume["free"] is None for volume in volumes):
+                return self.result(allocated, volumes, "repackSensorInvalid")
+        else:
+            raise RequestError("repackSpaceUnavailable")
+        return self.result(allocated, volumes)
+
+    def result(self, allocated, volumes, reason=None):
+        required = 2 * allocated + RESERVE_BYTES
+        if not reason:
+            if allocated <= 0:
+                reason = "repackSpaceUnavailable"
+            elif any(volume["free"] < required for volume in volumes):
+                reason = "repackLowSpace"
+            elif not self.cleanup:
+                reason = "cleanupForbidden"
+        return {"backend": self.backend.name, "allocated": allocated, "required": required,
+                "volumes": volumes, "ready": reason is None, "reason": reason}
+
+    def run(self, payload, control):
+        if not self.cleanup:
+            raise RequestError("cleanupForbidden")
+        if payload.get("confirmed") is not True:
+            raise RequestError("repackConfirmationRequired")
+        days = payload.get("keep_days")
+        if type(days) is not int or not 1 <= days <= MAX_KEEP_DAYS:
+            raise RequestError("invalidRepackDays")
+        with control.phase("repackChecking"):
+            check = self.space(control)
+            if not check["ready"]:
+                raise RequestError(check["reason"])
+            logging.info("Job %s: repack preflight passed; required=%s bytes free=%s",
+                         control.id, check["required"], [volume["free"] for volume in check["volumes"]])
+        control.finish()
+        with control.phase("repackSubmitting"):
+            queue_repack(days)
+        return {"queued": True, "repack": True}

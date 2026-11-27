@@ -82,3 +82,11 @@ Strzałki skierowane do środka oznaczają pozycję jako małą. Domyślnie wyka
 Strzałki skierowane na zewnątrz oznaczają encję jako **bardzo dużą**. Te pozycje pozostają widoczne domyślnie i można je wybrać filtrem **Tylko bardzo duże**. Ponowne kliknięcie cofa oznaczenie. Każda encja może mieć jedno oznaczenie wielkości.
 
 Po zakończeniu czyszczenia kliknij ikonę celu przy encji, aby wykonać pomiar odniesienia. Kolejne odświeżenia pokazują różnicę w liczbie wpisów i szacowanym rozmiarze z uwzględnieniem współdzielonych atrybutów. Wykaz można sortować według wzrostu rozmiaru. Ikona lejka odświeża wszystkie pozycje pasujące do bieżącej wyszukiwarki i filtrów, również te z dalszych stron.
+
+## Konserwacja bazy
+
+Zakładka **Konserwacja** zleca wbudowaną akcję `recorder.purge` z `repack: true`. Wymaga `enable_cleanup`, kopii zapasowej oraz potwierdzenia, że konfiguracja aplikacji wskazuje na aktywną bazę Recorder. Podanie liczby dni obejmuje usuwanie starszych danych w całej bazie. Puste pole wysyła okres 365 000 dni, żeby zachować istniejącą historię Home Assistant.
+
+Po sprawdzeniu rozmiaru bazy aplikacja wymaga co najmniej dwukrotności tego rozmiaru plus 512 MiB wolnego miejsca. SQLite korzysta z pomiaru wolnego miejsca na dysku pliku bazy. Dla MariaDB podaj `repack_data_free_sensor` i `repack_temp_free_sensor`. Muszą to być czujniki rzeczywistych dysków danych i plików tymczasowych serwera MariaDB, raportujące wolne miejsce w jednostkach B, GB, GiB lub innych wielokrotnościach bajtów. Jeśli bazę i pliki tymczasowe przechowujesz na tym samym dysku, możesz podać tę samą encję. Jeśli serwer używa kilku dysków tymczasowych, podaj czujnik raportujący najmniej wolnego miejsca wśród nich. Aplikacja blokuje uruchomienie przy niedostępnym lub starszym niż 5 minut odczycie oraz przy niewystarczającym miejscu.
+
+Kontrola jest ponawiana przed wysłaniem, a Recorder wykonuje zadanie w tle. Wolne miejsce może się zmienić przed rozpoczęciem przebudowy. [Wymagania dotyczące miejsca](https://www.home-assistant.io/integrations/recorder/#disk-space-requirements) · [Akcja Recorder](https://www.home-assistant.io/actions/recorder.purge/)

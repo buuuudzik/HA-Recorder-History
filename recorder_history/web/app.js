@@ -91,6 +91,7 @@ function applyLanguage(selected) {
   }
   for (const field of document.querySelectorAll("[data-placeholder]")) field.placeholder = t(field.dataset.placeholder);
   renderInventory();
+  renderRepack();
   $("time-info").textContent = t("timeHint", { timezone });
   showOperation();
   renderCurrentResult();
@@ -326,8 +327,8 @@ function table(id, labels, rows) {
   container.scrollLeft = scrollLeft;
 }
 
-function metrics(items) {
-  $("metrics").replaceChildren(...items.map(([label, value]) => {
+function metrics(items, id = "metrics") {
+  $(id).replaceChildren(...items.map(([label, value]) => {
     const box = document.createElement("div");
     box.append(textElement("strong", value), textElement("span", label));
     return box;
@@ -391,6 +392,7 @@ function setBusy(value) {
   $("repeat-purge").disabled = value;
   $("expand-entities").disabled = value || !/[*?]/.test($("entities").value);
   updateInventoryControls();
+  updateRepackControls();
 }
 
 function renderCurrentResult() {
@@ -410,7 +412,7 @@ function invalidate() {
   setStatus();
 }
 
-const tabs = ["analysis", "inventory", "history"];
+const tabs = ["analysis", "inventory", "history", "repack"];
 
 function activateTab(tab, focus = false) {
   currentTab = tab;
@@ -427,6 +429,7 @@ function activateTab(tab, focus = false) {
     // Tabs remain usable when session storage is disabled.
   }
   renderCurrentResult();
+  if (tab === "repack") checkRepack();
   if (focus) $(`tab-${tab}`).focus();
 }
 
@@ -524,7 +527,7 @@ $("language").addEventListener("change", (event) => {
   }
 });
 
-const operationKeys = { report: "sizeReport", simplify: "simplify", remove: "removeState", purge: "purgeEntity", inventory: "inventoryTitle" };
+const operationKeys = { report: "sizeReport", simplify: "simplify", remove: "removeState", purge: "purgeEntity", inventory: "inventoryTitle", repack: "repackTitle" };
 const statusKeys = { running: "historyRunning", completed: "historyCompleted", failed: "historyFailed",
   queued: "purgeQueuedShort", cancelled: "jobCancelled", interrupted: "historyInterrupted" };
 let active;
@@ -544,6 +547,7 @@ let cancelling = false;
 let changingPause = false;
 
 function operationLabel(entry) {
+  if (entry.operation === "repack") return t("repackTitle");
   if (entry.operation === "inventory" && entry.scope?.mode) return t(inventoryModeKeys[entry.scope.mode]);
   return entry.applying ? t("applyOperation", { operation: t(operationKeys[entry.operation]) })
     : t(operationKeys[entry.operation]);
@@ -554,12 +558,15 @@ function localDate(timestamp) {
 }
 
 function renderActive() {
-  $("active-section").hidden = !activeError && (!active || active.operation === "inventory");
+  const analysisActive = active && !["inventory", "repack"].includes(active.operation);
+  $("active-section").hidden = !activeError && !analysisActive;
   $("active-error").textContent = activeError ? t(activeError) : "";
-  $("cancel-job").hidden = !active || active.operation === "inventory";
+  $("cancel-job").hidden = !analysisActive;
   renderInventoryProgress();
   updateInventoryControls();
-  for (const [tab, running] of [["analysis", active && active.operation !== "inventory"], ["inventory", active?.operation === "inventory"]]) {
+  updateRepackControls();
+  for (const [tab, running] of [["analysis", analysisActive], ["inventory", active?.operation === "inventory"],
+    ["repack", active?.operation === "repack"]]) {
     $(`tab-${tab}`).classList.toggle("tab-running", Boolean(running));
   }
   if (!active) {
@@ -613,6 +620,7 @@ async function cancelActive() {
 
 $("cancel-job").addEventListener("click", cancelActive);
 $("inventory-cancel").addEventListener("click", cancelActive);
+$("repack-cancel").addEventListener("click", cancelActive);
 
 function changeJob(url, method) {
   return fetch(url, { method, headers: { "X-Recorder-Request": "1" } }).then(jsonResponse);
@@ -684,10 +692,15 @@ function renderHistoryDetail() {
   if (entry.operation === "purge") {
     scopeItems.splice(1, 1, t(scope.keep_days === 0 ? "purgeAll" : "historyKeepDays", { days: scope.keep_days ?? "—" }));
   }
-  $("history-scope").textContent = (entry.operation === "inventory" ? scopeItems.slice(0, 1) : scopeItems).join(" · ");
+  if (entry.operation === "repack") {
+    $("history-scope").textContent = scope.keep_days === 365000 ? t("repackKeepAll")
+      : t("historyKeepDays", { days: scope.keep_days ?? "—" });
+  } else {
+    $("history-scope").textContent = (entry.operation === "inventory" ? scopeItems.slice(0, 1) : scopeItems).join(" · ");
+  }
   $("history-outcome").textContent = entry.error ? t(entry.error, { detail: entry.detail })
     : entry.operation === "inventory" && entry.result ? t("inventoryFinished", entry.result)
-      : entry.result?.queued ? t("purgeQueued")
+      : entry.result?.queued ? t(entry.result.repack ? "repackQueued" : "purgeQueued")
       : entry.applying && entry.result ? t("deleted", { count: entry.result.deleted })
       : t(statusKeys[entry.status]);
 }
@@ -1059,6 +1072,85 @@ $("inventory-size-filter").addEventListener("change", inventoryFilterChanged);
 $("only-missing").addEventListener("change", inventoryFilterChanged);
 $("inventory-previous").addEventListener("click", () => refreshInventory(Math.max(0, inventoryOffset - inventoryPageSize)));
 $("inventory-next").addEventListener("click", () => refreshInventory(inventoryOffset + inventoryPageSize));
+
+let repackCheck;
+let repackChecking = false;
+let repackRequest = 0;
+let repackFeedback;
+
+function updateRepackControls() {
+  $("start-repack").disabled = busy || Boolean(active) || repackChecking
+    || !repackCheck?.ready || !$("repack-confirmed").checked;
+  $("check-repack").disabled = repackChecking;
+  const job = active?.operation === "repack" ? active : undefined;
+  $("repack-active").hidden = !job;
+  if (job) {
+    $("repack-phase").textContent = t(job.cancelling ? "jobCancelling" : job.stage);
+    $("repack-cancel").disabled = !job.cancellable || cancelling;
+  }
+}
+
+function renderRepack() {
+  const check = repackCheck;
+  $("repack-check-status").textContent = repackChecking ? t("repackChecking")
+    : check?.reason ? t(check.reason, { detail: check.detail }) : check?.ready ? t("repackReady") : "";
+  $("repack-status").textContent = repackFeedback ? t(repackFeedback.key, repackFeedback.values) : "";
+  $("repack-space").hidden = check?.allocated == null;
+  if (check?.allocated != null) {
+    const values = [[t("repackDatabaseSize"), bytes(check.allocated)], [t("repackRequired"), bytes(check.required)]];
+    for (const volume of check.volumes) {
+      const label = volume.sensor ? `${t(volume.label)} (${volume.sensor})` : t(volume.label);
+      values.push([label, volume.free == null ? "—" : bytes(volume.free)]);
+    }
+    metrics(values, "repack-space");
+  }
+  updateRepackControls();
+}
+
+async function checkRepack() {
+  const request = ++repackRequest;
+  repackChecking = true;
+  renderRepack();
+  try {
+    const result = await jsonResponse(await fetch("./api/repack"));
+    if (request === repackRequest) repackCheck = result;
+  } catch (error) {
+    if (request === repackRequest) repackCheck = { reason: error.message, detail: error.cause };
+  } finally {
+    if (request === repackRequest) {
+      repackChecking = false;
+      renderRepack();
+    }
+  }
+}
+
+$("check-repack").addEventListener("click", checkRepack);
+$("repack-confirmed").addEventListener("change", updateRepackControls);
+$("repack-days").addEventListener("input", () => {
+  $("repack-confirmed").checked = false;
+  updateRepackControls();
+});
+$("repack-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if ($("start-repack").disabled) return;
+  const days = $("repack-days").value;
+  $("repack-confirmed").checked = false;
+  repackFeedback = { key: "repackChecking" };
+  setBusy(true);
+  renderRepack();
+  try {
+    await run({ operation: "repack", keep_days: days ? Number(days) : 365000, confirmed: true });
+    repackFeedback = { key: "repackQueued" };
+  } catch (error) {
+    repackFeedback = { key: error.message, values: { detail: error.cause } };
+  } finally {
+    setBusy(false);
+    renderRepack();
+    refreshHistory();
+    refreshActive();
+    checkRepack();
+  }
+});
 
 for (const button of document.querySelectorAll("[data-icon]")) setButtonIcon(button, button.dataset.icon);
 applyLanguage(savedLanguage());

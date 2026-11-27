@@ -8,12 +8,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from database import MariaDB, RequestError, SQLite
-from ha_recorder import queue_purge
+from ha_recorder import queue_purge, queue_repack
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
+from maintenance import RESERVE_BYTES, Repack, sensor_free_bytes
 from recorder import expand_entities, run
 
 DDL = (
@@ -90,6 +92,58 @@ class RecorderTest(unittest.TestCase):
             self.assertEqual(rows[4]["state"], "Unavailable")
             self.assertIsNone(rows[4]["old_state_id"])
             self.assertEqual(rows[6]["state"], "unavailable")
+
+    def verify_repack(self, backend):
+        options = {"repack_data_free_sensor": "sensor.data", "repack_temp_free_sensor": "sensor.temp"}
+        job = JobControl("repack", "repack", True, backend.name)
+        repack = Repack(backend, True, options)
+        payload = {"confirmed": True, "keep_days": 30}
+        with patch("maintenance.shutil.disk_usage", return_value=SimpleNamespace(free=10**10)) as disk, \
+                patch("maintenance.sensor_free_bytes", return_value=10**10) as sensor, \
+                patch("maintenance.queue_repack") as queue:
+            if isinstance(backend, MariaDB):
+                self.assertEqual(Repack(backend, True, {}).space()["reason"], "repackSensorsRequired")
+            ready = repack.space()
+            self.assertTrue(ready["ready"])
+            self.assertGreater(ready["allocated"], 0)
+            self.assertEqual(ready["required"], 2 * ready["allocated"] + RESERVE_BYTES)
+
+            disk.return_value = SimpleNamespace(free=0)
+            sensor.side_effect = lambda entity, now: 0 if entity == "sensor.temp" else 10**10
+            with self.assertRaisesRegex(RequestError, "repackLowSpace"):
+                repack.run(payload, job)
+            queue.assert_not_called()
+
+            disk.return_value = SimpleNamespace(free=10**10)
+            sensor.side_effect = None
+            with self.assertRaisesRegex(RequestError, "repackConfirmationRequired"):
+                repack.run({**payload, "confirmed": False}, job)
+            with self.assertRaisesRegex(RequestError, "cleanupForbidden"):
+                Repack(backend, False, options).run(payload, job)
+            with self.assertRaisesRegex(RequestError, "invalidRepackDays"):
+                repack.run({**payload, "keep_days": 0}, job)
+            self.assertEqual(repack.run(payload, job), {"queued": True, "repack": True})
+            queue.assert_called_once_with(30)
+
+    def test_repack_sensor_units_and_age(self):
+        reading = {"state": "2.5", "last_reported": "2026-11-27T10:00:00+00:00",
+                   "attributes": {"unit_of_measurement": "GiB"}}
+        now = 1795773600
+        with patch("maintenance.read_entity_state", return_value=reading):
+            self.assertEqual(sensor_free_bytes("sensor.disk", now), int(2.5 * 1024**3))
+            with self.assertRaisesRegex(RequestError, "repackSensorInvalid"):
+                sensor_free_bytes("sensor.disk", now + 301)
+            reading["state"] = "unavailable"
+            with self.assertRaisesRegex(RequestError, "repackSensorInvalid"):
+                sensor_free_bytes("sensor.disk", now)
+
+    def test_repack_sends_native_action_with_retention(self):
+        with patch.dict(os.environ, {"SUPERVISOR_TOKEN": "test-token"}):
+            with patch("ha_recorder.urlopen") as request:
+                queue_repack(365000)
+        sent = request.call_args.args[0]
+        self.assertTrue(sent.full_url.endswith("/api/services/recorder/purge"))
+        self.assertEqual(json.loads(sent.data), {"repack": True, "apply_filter": False, "keep_days": 365000})
 
     def verify_inventory(self, backend):
         with tempfile.TemporaryDirectory() as directory:
@@ -241,6 +295,7 @@ class RecorderTest(unittest.TestCase):
                 WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 1000000000)
                 SELECT SUM(x) FROM n
             """)
+            self.verify_repack(backend)
             self.verify_inventory(backend)
             self.verify_expand(backend)
             self.verify_purge(backend)
@@ -266,6 +321,7 @@ class RecorderTest(unittest.TestCase):
             connection.commit()
         backend = MariaDB(options)
         self.verify_cancel(backend, "SELECT SLEEP(30)")
+        self.verify_repack(backend)
         self.verify_inventory(backend)
         self.verify_expand(backend)
         self.verify_purge(backend)

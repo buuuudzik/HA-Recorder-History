@@ -8,14 +8,16 @@ from urllib.request import Request, urlopen
 from database import RequestError
 
 
-def queue_purge(entity, keep_days):
+CORE_API = "http://supervisor/core/api"
+
+
+def recorder_action(action, payload):
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
         raise RequestError("purgeUnavailable")
-    # An exact glob avoids expanding group.* into members on older Home Assistant releases.
     request = Request(
-        "http://supervisor/core/api/services/recorder/purge_entities",
-        data=json.dumps({"entity_globs": [entity], "keep_days": keep_days}).encode(),
+        f"{CORE_API}/services/recorder/{action}",
+        data=json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
         method="POST",
     )
@@ -24,6 +26,24 @@ def queue_purge(entity, keep_days):
             pass
     except (URLError, TimeoutError, OSError):
         raise RequestError("purgeRequestFailed") from None
+
+
+def queue_purge(entity, keep_days):
+    # An exact glob avoids expanding group.* into members on older Home Assistant releases.
+    recorder_action("purge_entities", {"entity_globs": [entity], "keep_days": keep_days})
+
+
+def queue_repack(keep_days):
+    recorder_action("purge", {"repack": True, "apply_filter": False, "keep_days": keep_days})
+
+
+def read_entity_state(entity):
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        raise OSError("Supervisor token is unavailable")
+    request = Request(f"{CORE_API}/states/{entity}", headers={"Authorization": f"Bearer {token}"})
+    with urlopen(request, timeout=5) as response:
+        return json.load(response)
 
 
 def get_entity_names():
