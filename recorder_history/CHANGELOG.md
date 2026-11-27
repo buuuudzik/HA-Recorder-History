@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.8.9
+
+- Apply the saved cleanup plan without rescanning the history. Commit MariaDB cleanup in bounded batches and report confirmed progress and partial results.
+
 ## 0.8.8
 
 - Scan MariaDB cleanup candidates using a consistent snapshot and validate candidate rows and their context with targeted locks before deletion.

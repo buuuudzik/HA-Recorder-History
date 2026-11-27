@@ -147,7 +147,13 @@ class MariaDB:
                                 control.finish()
                             else:
                                 control.check()
-                        connection.commit()
+                        if control and write and not finalize:
+                            # A cancellation either interrupts the batch or waits for this commit.
+                            with control.lock:
+                                control.check()
+                                connection.commit()
+                        else:
+                            connection.commit()
                     except BaseException:
                         if connection.open and not (control and control.cancelled.is_set()):
                             connection.rollback()

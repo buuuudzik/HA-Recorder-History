@@ -17,7 +17,7 @@ from ha_recorder import queue_purge, queue_repack
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import RESERVE_BYTES, Repack, sensor_free_bytes
-from recorder import delete_candidates, expand_entities, measure_entity, report, run
+from recorder import CleanupPreviews, delete_candidates, expand_entities, measure_entity, report, run
 
 DDL = (
     "CREATE TABLE states_meta (metadata_id INTEGER PRIMARY KEY, entity_id VARCHAR(255) NOT NULL UNIQUE)",
@@ -59,8 +59,11 @@ def seed(execute, suffix=""):
 
 class RecorderTest(unittest.TestCase):
     def verify_backend(self, backend):
-        def query(operation, cleanup=True, **params):
-            return run(backend, {"operation": operation, **params}, b"test-key", cleanup)
+        previews = CleanupPreviews()
+        self.addCleanup(previews.close)
+
+        def query(operation, cleanup=True, control=None, **params):
+            return run(backend, {"operation": operation, **params}, b"test-key", cleanup, control=control, previews=previews)
 
         report = query("report")
         self.assertEqual(report["entries"], 10)
@@ -77,10 +80,10 @@ class RecorderTest(unittest.TestCase):
         with self.assertRaises(RequestError):
             query("simplify", cleanup=False, token=preview["token"], **simplify)
         if backend.name == "MariaDB":
-            def change_anchor_after_scan(db, candidates, control):
+            def change_anchor_after_scan(db, candidates, control, engine):
                 with backend.transaction(write=True) as other:
                     other.execute("UPDATE states SET state='changed' WHERE state_id=1")
-                return delete_candidates(db, candidates, control)
+                return delete_candidates(db, candidates, control, engine)
 
             with patch("recorder.delete_candidates", change_anchor_after_scan), self.assertRaisesRegex(
                 RequestError, "stalePreview"
@@ -89,6 +92,7 @@ class RecorderTest(unittest.TestCase):
             self.assertEqual(query("report")["entries"], 10)
             with backend.transaction(write=True) as db:
                 db.execute("UPDATE states SET state='10' WHERE state_id=1")
+            preview = query("simplify", **simplify)
         with backend.transaction(write=True) as db:
             db.execute("UPDATE states SET state='11' WHERE state_id=2")
         with self.assertRaises(RequestError):
@@ -121,8 +125,40 @@ class RecorderTest(unittest.TestCase):
         self.assertEqual(preview["candidates"], 208)
         self.assertEqual([row["ts"] for row in preview["sample"]], list(range(96, 196)))
         self.assertEqual([row["ts"] for row in preview["sample"] if row["candidate"]], list(range(121, 196)))
-        self.assertEqual(query("remove", token=preview["token"], **bulk), {"deleted": 208})
-        self.assertEqual(query("report", entities="sensor.bulk")["entries"], 122)
+        with backend.transaction(write=True) as db:
+            db.execute("""
+                INSERT INTO states (state_id, metadata_id, state, last_updated_ts)
+                VALUES (1331, 100, 'remove', 331)
+            """)
+        if backend.name == "MariaDB":
+            attempts = 0
+
+            def fail_second_batch(db, candidates, control, engine):
+                nonlocal attempts
+                attempts += 1
+                if attempts == 2:
+                    raise RequestError("stalePreview")
+                return delete_candidates(db, candidates, control, engine)
+
+            with patch("recorder.DELETE_TRANSACTION_SIZE", 100), patch(
+                "recorder.delete_candidates", fail_second_batch
+            ), patch("recorder.scan", side_effect=AssertionError("unexpected second scan")):
+                control = JobControl("bulk-test", "remove", True, backend.name)
+                partial = query("remove", token=preview["token"], control=control, **bulk)
+            self.assertEqual(control.snapshot()["cleanup_progress"], {"deleted": 100, "total": 208})
+            self.assertEqual((partial["deleted"], partial["total"], partial["cleanup_error"]),
+                             (100, 208, "stalePreview"))
+            self.assertEqual(query("report", entities="sensor.bulk")["entries"], 231)
+            preview = query("remove", **bulk)
+        with patch("recorder.scan", side_effect=AssertionError("unexpected second scan")):
+            self.assertEqual(query("remove", token=preview["token"], **bulk),
+                             {"deleted": preview["candidates"]})
+        with self.assertRaisesRegex(RequestError, "cleanupPreviewExpired"):
+            query("remove", token=preview["token"], **bulk)
+        with backend.transaction(write=False) as db:
+            rows, _ = db.execute("SELECT state_id FROM states WHERE state_id = 1331")
+            self.assertEqual(len(rows), 1)
+
 
     def verify_repack(self, backend):
         options = {"repack_data_free_sensor": "sensor.data", "repack_temp_free_sensor": "sensor.temp"}

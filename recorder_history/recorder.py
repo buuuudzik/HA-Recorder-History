@@ -1,18 +1,20 @@
 """Queries and transactional maintenance for the Recorder schema."""
 
+import gzip
 import hashlib
 import hmac
 import json
 import logging
 import re
+import secrets
 import time
 from collections import deque
 from contextlib import nullcontext
 from decimal import Decimal, InvalidOperation, localcontext
 from itertools import islice
-from tempfile import SpooledTemporaryFile
+from tempfile import TemporaryFile
 
-from database import RequestError
+from database import DatabaseConnectionLost, DatabaseError, RequestError
 from ha_recorder import queue_purge
 
 FROM_STATES = """
@@ -32,6 +34,41 @@ MAX_ENTITIES = 500
 PREVIEW_LIMIT = 100
 LIVE_PREVIEW_MINIMUM = 10
 DELETE_BATCH_SIZE = 100
+DELETE_TRANSACTION_SIZE = 2000
+PREVIEW_TTL = 7200
+
+
+class CleanupPreviews:
+    """Own the latest cleanup plan for the server's single worker."""
+
+    def __init__(self, directory=None):
+        self.directory = directory
+        self.plan = None
+
+    def close(self):
+        if self.plan:
+            self.plan[4].close()
+            self.plan = None
+
+    def save(self, scope, count, records):
+        token = secrets.token_urlsafe()
+        records.seek(0)
+        self.plan = token, scope, time.monotonic() + PREVIEW_TTL, count, records
+        return token
+
+    def expire(self):
+        if self.plan and self.plan[2] < time.monotonic():
+            self.close()
+
+    def take(self, token, scope):
+        self.expire()
+        if not self.plan or not isinstance(token, str) or not hmac.compare_digest(
+            token.encode(), self.plan[0].encode()
+        ) or scope != self.plan[1]:
+            raise RequestError("cleanupPreviewExpired")
+        _, _, _, count, records = self.plan
+        self.plan = None
+        return records, count
 
 
 def split_entity_ids(value):
@@ -212,7 +249,7 @@ def row_fingerprint(entity, row):
     return hashlib.sha256(scan_row_data(entity, row)).hexdigest()
 
 
-def scan(db, operation, data, conditions, params, entities, secret, backend, candidates, control):
+def scan(db, operation, data, conditions, params, entities, backend, candidates, control):
     delta, target = None, None
     if operation == "simplify":
         raw = data.get("delta")
@@ -228,9 +265,6 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
     if not entities:
         raise RequestError("entitiesRequired")
     state_bytes = STATE_BYTES.format(byte_cast=backend.byte_cast)
-    digest = hmac.new(secret, digestmod=hashlib.sha256)
-    digest.update(json.dumps([backend.identity(), operation, entities, conditions, params,
-                              str(delta), target]).encode())
     counts = []
     sample = []
     context = deque(maxlen=25)
@@ -277,27 +311,23 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
                     count += 1
                     estimated += row["bytes"]
                     if candidates is not None:
-                        witnesses = []
-                        if backend.name == "MariaDB":
-                            witnesses = [(state_id, None) for state_id in protected]
-                            relevant = (row, anchor, following) if operation == "simplify" else (row,)
-                            witnesses.extend((item["id"], row_fingerprint(entity, item)) for item in relevant)
-                        candidates.write(json.dumps([row["id"], witnesses]).encode() + b"\n")
-                    digest.update(scan_row_data(entity, row))
+                        witnesses = [(state_id, None) for state_id in protected]
+                        relevant = (row, anchor, following) if operation == "simplify" else (row,)
+                        witnesses.extend((item["id"], row_fingerprint(entity, item)) for item in relevant)
+                        candidates.write(json.dumps([row["id"], witnesses], separators=(",", ":")).encode() + b"\n")
                 else:
                     anchor = row
-                if candidates is None:
-                    if candidate and not sample_has_candidate:
-                        if len(sample) == PREVIEW_LIMIT:
-                            sample = list(context)
-                        sample_has_candidate = True
-                    if len(sample) < PREVIEW_LIMIT or not sample_has_candidate:
-                        entry = {"entity": entity, "state": row["state"], "ts": row["ts"],
-                                 "candidate": candidate}
-                        if len(sample) < PREVIEW_LIMIT:
-                            sample.append(entry)
-                        if not sample_has_candidate:
-                            context.append(entry)
+                if candidate and not sample_has_candidate:
+                    if len(sample) == PREVIEW_LIMIT:
+                        sample = list(context)
+                    sample_has_candidate = True
+                if len(sample) < PREVIEW_LIMIT or not sample_has_candidate:
+                    entry = {"entity": entity, "state": row["state"], "ts": row["ts"],
+                             "candidate": candidate}
+                    if len(sample) < PREVIEW_LIMIT:
+                        sample.append(entry)
+                    if not sample_has_candidate:
+                        context.append(entry)
                 if control:
                     publish_sample = (operation == "simplify" and sample_has_candidate
                                       and len(sample) >= LIVE_PREVIEW_MINIMUM)
@@ -327,14 +357,13 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
         counts.append({"entity": entity, "entries": total, "candidates": count, "bytes": estimated})
     return {"entries": completed_entries, "candidates": completed_candidates,
             "percent": 100 * completed_candidates / completed_entries if completed_entries else 0,
-            "bytes": completed_bytes, "entities": counts, "sample": sample,
-            "token": digest.hexdigest()}
+            "bytes": completed_bytes, "entities": counts, "sample": sample}
 
 
-def delete_candidates(db, candidates, control):
-    candidates.seek(0)
+def delete_candidates(db, candidates, control, backend):
     deleted = 0
-    next_log = 10_000
+    select_hint = "STRAIGHT_JOIN" if backend.name == "MariaDB" else ""
+    lock = "FOR UPDATE" if backend.name == "MariaDB" else ""
     while batch := list(islice(candidates, DELETE_BATCH_SIZE)):
         if control:
             control.check()
@@ -350,11 +379,11 @@ def delete_candidates(db, candidates, control):
             # MariaDB validates the snapshot against current rows before taking any writes.
             marks = ",".join("?" for _ in witnesses)
             rows, _ = db.execute(f"""
-                SELECT STRAIGHT_JOIN s.state_id AS id, m.entity_id AS entity, s.state, s.last_updated_ts AS ts,
+                SELECT {select_hint} s.state_id AS id, m.entity_id AS entity, s.state, s.last_updated_ts AS ts,
                        COALESCE(a.shared_attrs, s.attributes, '{{}}') AS attrs
                 {FROM_STATES}
                 WHERE s.state_id IN ({marks})
-                FOR UPDATE
+                {lock}
             """, tuple(witnesses))
             if len(rows) != len(witnesses) or any(
                 witnesses[row["id"]] is not None
@@ -365,11 +394,42 @@ def delete_candidates(db, candidates, control):
         placeholders = ",".join("?" for _ in ids)
         db.execute(f"UPDATE states SET old_state_id = NULL WHERE old_state_id IN ({placeholders})", ids)
         _, count = db.execute(f"DELETE FROM states WHERE state_id IN ({placeholders})", ids)
+        if count != len(ids):
+            raise RequestError("stalePreview")
         deleted += count
-        if control and deleted >= next_log:
-            logging.info("Job %s: deleted %s rows in the pending transaction", control.id, deleted)
-            next_log += 10_000
     return deleted
+
+
+def apply_cleanup(backend, records, total, control):
+    from jobs import JobCancelled
+
+    deleted = 0
+    try:
+        with control.phase("queryDelete") if control else nullcontext():
+            if control:
+                control.cleanup_progress = {"deleted": 0, "total": total}
+            while deleted < total:
+                size = min(DELETE_TRANSACTION_SIZE, total - deleted) if backend.name == "MariaDB" else total
+                with backend.transaction(write=True, control=control, finalize=deleted + size == total) as db:
+                    if delete_candidates(db, islice(records, size), control, backend) != size:
+                        raise RequestError("stalePreview")
+                deleted += size
+                if control:
+                    control.cleanup_progress = {"deleted": deleted, "total": total}
+                    if deleted % 10_000 == 0 or deleted == total:
+                        logging.info("Job %s: committed cleanup of %s/%s rows", control.id, deleted, total)
+    except (RequestError, DatabaseError, JobCancelled, OSError, EOFError) as exc:
+        if not deleted and not isinstance(exc, DatabaseConnectionLost):
+            if isinstance(exc, (OSError, EOFError)):
+                raise RequestError("cleanupPlanStorage") from exc
+            raise
+        key = ("jobCancelled" if isinstance(exc, JobCancelled) else
+               "databaseError" if isinstance(exc, DatabaseError) else
+               "cleanupPlanStorage" if isinstance(exc, (OSError, EOFError)) else str(exc))
+        return {"deleted": deleted, "total": total, "cleanup_error": key,
+                "detail": str(exc) if isinstance(exc, DatabaseError) else None,
+                "commit_unknown": isinstance(exc, DatabaseConnectionLost)}
+    return {"deleted": deleted}
 
 
 def purge_entity(backend, entity, data, secret, control):
@@ -414,7 +474,7 @@ def purge_entity(backend, entity, data, secret, control):
             "entities": [count], "sample": [], "token": f"{now}.{signature(now)}"}
 
 
-def run(backend, data, secret, cleanup_enabled, control=None):
+def run(backend, data, secret, cleanup_enabled, control=None, previews=None):
     conditions, params, entities = parse_scope(data)
     operation = data.get("operation")
     apply = "token" in data
@@ -426,22 +486,37 @@ def run(backend, data, secret, cleanup_enabled, control=None):
         if conditions:
             raise RequestError("purgeNoDates")
         return purge_entity(backend, entities[0], data, secret, control)
-    spool = SpooledTemporaryFile(max_size=1024 * 1024) if apply else nullcontext()
-    with spool as candidates, backend.transaction(write=apply, control=control) as db:
-        if operation == "report":
+    if operation == "report":
+        with backend.transaction(write=False, control=control) as db:
             with control.phase("queryReport") if control else nullcontext():
                 return report(db, conditions, params, entities, backend.byte_cast)
-        with control.phase("queryScan") if control else nullcontext():
-            result = scan(db, operation, data, conditions, params, entities, secret, backend, candidates, control)
-        if apply:
-            token = data["token"]
-            if not isinstance(token, str) or not hmac.compare_digest(
-                token.encode(), result["token"].encode()
-            ):
-                raise RequestError("stalePreview")
-            with control.phase("queryDelete") if control else nullcontext():
-                deleted = delete_candidates(db, candidates, control)
-                if deleted != result["candidates"]:
-                    raise RequestError("stalePreview")
-            return {"deleted": deleted}
+    if operation not in ("simplify", "remove"):
+        raise RequestError("invalidOperation")
+    scope = (backend.identity(), operation, entities, conditions, params, data.get("delta"), data.get("state"))
+    if apply:
+        if previews is None:
+            raise RequestError("cleanupPreviewExpired")
+        records, count = previews.take(data["token"], scope)
+        with records, gzip.GzipFile(fileobj=records, mode="rb") as plan:
+            return apply_cleanup(backend, plan, count, control)
+
+    records = None
+    if cleanup_enabled and previews is not None:
+        previews.close()
+    try:
+        if cleanup_enabled and previews is not None:
+            records = TemporaryFile(dir=previews.directory)
+        with backend.transaction(write=False, control=control) as db:
+            with control.phase("queryScan") if control else nullcontext():
+                plan = gzip.GzipFile(fileobj=records, mode="wb", compresslevel=1) if records else nullcontext()
+                with plan as writer:
+                    result = scan(db, operation, data, conditions, params, entities, backend, writer, control)
+        if records is not None and result["candidates"]:
+            result["token"] = previews.save(scope, result["candidates"], records)
+            records = None
         return result
+    except OSError as exc:
+        raise RequestError("cleanupPlanStorage") from exc
+    finally:
+        if records is not None:
+            records.close()

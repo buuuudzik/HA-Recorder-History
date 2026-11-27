@@ -16,7 +16,7 @@ from ha_recorder import get_entity_names
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import Repack, database_size
-from recorder import ENTITY_ID, OPERATIONS, expand_entities, run
+from recorder import CleanupPreviews, ENTITY_ID, OPERATIONS, expand_entities, run
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -36,6 +36,7 @@ class Server(ThreadingHTTPServer):
         self.cleanup = cleanup
         self.ingress_ip = ingress_ip
         self.secret = secrets.token_bytes(32)
+        self.previews = CleanupPreviews(Path(history_path).parent)
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.lock = threading.RLock()
         self.active_job = None
@@ -89,15 +90,21 @@ class Server(ThreadingHTTPServer):
         status, result, error, detail = "completed", None, None, None
         try:
             job.check()
+            self.previews.expire()
             if job.operation == "inventory":
                 result = self.inventory.run(payload, job)
             elif job.operation == "repack":
                 result = self.repack.run(payload, job)
             else:
-                result = run(self.backend, payload, self.secret, self.cleanup, job)
+                result = run(self.backend, payload, self.secret, self.cleanup, job, self.previews)
             result["duration"] = time.monotonic() - job.started_monotonic
             if result.get("queued"):
                 status = "queued"
+            if result.get("cleanup_error"):
+                status = "partial"
+                logging.warning("Job %s: cleanup stopped after %s/%s confirmed deletions (%s %s)",
+                                job.id, result["deleted"], result["total"],
+                                result["cleanup_error"], result["detail"] or "")
             return result
         except JobCancelled:
             status, error = "cancelled", "jobCancelled"
@@ -133,6 +140,7 @@ class Server(ThreadingHTTPServer):
             if job:
                 job.cancel()
             self.worker.shutdown()
+            self.previews.close()
         super().server_close()
 
 

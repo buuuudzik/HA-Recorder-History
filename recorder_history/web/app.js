@@ -549,6 +549,7 @@ $("confirm").addEventListener("close", async () => {
   try {
     const applied = await run({ ...payload, token: result.token });
     if (applied.queued) setStatus("purgeQueued");
+    else if (applied.cleanup_error) setStatus("cleanupPartial", cleanupOutcome(applied));
     else setStatus("deleted", { count: applied.deleted });
   } catch (error) {
     showError(error);
@@ -568,9 +569,14 @@ $("language").addEventListener("change", (event) => {
   }
 });
 
+function cleanupOutcome(result) {
+  const reason = t(result.cleanup_error, { detail: result.detail });
+  return { ...result, reason: result.commit_unknown ? `${reason} ${t("cleanupCommitUnknown")}` : reason };
+}
+
 const operationKeys = { report: "sizeReport", simplify: "simplify", remove: "removeState", purge: "purgeEntity", inventory: "inventoryTitle", repack: "repackTitle" };
 const statusKeys = { running: "historyRunning", completed: "historyCompleted", failed: "historyFailed",
-  queued: "purgeQueuedShort", cancelled: "jobCancelled", interrupted: "historyInterrupted" };
+  queued: "purgeQueuedShort", partial: "historyPartial", cancelled: "jobCancelled", interrupted: "historyInterrupted" };
 let active;
 let activeError;
 let history = [];
@@ -612,10 +618,13 @@ function renderActive() {
     ["repack", active?.operation === "repack"]]) {
     $(`tab-${tab}`).classList.toggle("tab-running", Boolean(running));
   }
+  const cleanup = active?.cleanup_progress;
   const scan = active?.analysis_progress;
   const scanLine = $("active-analysis-progress");
-  scanLine.hidden = !analysisActive || !scan;
-  if (!scanLine.hidden) {
+  scanLine.hidden = !analysisActive || (!scan && !cleanup);
+  if (cleanup) {
+    scanLine.textContent = t("cleanupProgress", cleanup);
+  } else if (!scanLine.hidden) {
     scanLine.textContent = t(active.operation === "simplify" ? "duplicateScanProgress" : "stateScanProgress", {
       ...scan, size: bytes(scan.bytes),
       share: pct.format(scan.entries ? 100 * scan.candidates / scan.entries : 0),
@@ -771,6 +780,7 @@ function renderHistoryDetail() {
   $("history-outcome").textContent = entry.error ? t(entry.error, { detail: entry.detail })
     : entry.operation === "inventory" && entry.result ? t("inventoryFinished", entry.result)
       : entry.result?.queued ? t(entry.result.repack ? "repackQueued" : "purgeQueued")
+      : entry.result?.cleanup_error ? t("cleanupPartial", cleanupOutcome(entry.result))
       : entry.applying && entry.result ? t("deleted", { count: entry.result.deleted })
       : t(statusKeys[entry.status]);
 }

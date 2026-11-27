@@ -35,6 +35,7 @@ class JobControl:
         self.progress = None
         self.analysis_progress = None
         self.analysis_sample = None
+        self.cleanup_progress = None
         self.scannable = scannable or pausable
         self.scan_started = False
         self.pending_entities = OrderedDict()
@@ -176,6 +177,7 @@ class JobControl:
                 "measurement": self.measurement,
                 "analysis_progress": self.analysis_progress,
                 "analysis_sample": self.analysis_sample,
+                "cleanup_progress": self.cleanup_progress,
                 "pausable": self.pausable and self.cancellable and not self.cancelled.is_set(),
                 "pause_state": self.pause_state,
                 "progress": dict(zip(("done", "total", "entity"), progress)) if progress else None}
@@ -273,7 +275,7 @@ class History:
         return scope.get("start"), scope.get("end")
 
     def mark_affected(self, db, job_id, saved):
-        if not (saved.get("deleted", 0) > 0 or saved.get("queued")):
+        if not (saved.get("deleted", 0) > 0 or saved.get("queued") or saved.get("commit_unknown")):
             return
         job = db.execute("SELECT * FROM history WHERE id = ?", (job_id,)).fetchone()
         global_purge = job["operation"] == "repack"
@@ -325,7 +327,7 @@ class History:
         data["scope"] = json.loads(data["scope"])
         finished = data["finished"]
         data["duration"] = (max(0, finished - data["started"])
-                            if finished is not None and data["status"] in ("completed", "queued") else None)
+                            if finished is not None and data["status"] in ("completed", "queued", "partial") else None)
         if data.get("result") is not None:
             data["result"] = json.loads(data["result"])
         return data
