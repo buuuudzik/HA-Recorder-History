@@ -145,7 +145,7 @@ class RecorderTest(unittest.TestCase):
             ), patch("recorder.scan", side_effect=AssertionError("unexpected second scan")):
                 control = JobControl("bulk-test", "remove", True, backend.name)
                 partial = query("remove", token=preview["token"], control=control, **bulk)
-            self.assertEqual(control.snapshot()["cleanup_progress"], {"deleted": 100, "total": 208})
+            self.assertEqual(control.snapshot()["cleanup_progress"], {"deleted": 100, "total": 208, "batch": 0})
             self.assertEqual((partial["deleted"], partial["total"], partial["cleanup_error"]),
                              (100, 208, "stalePreview"))
             self.assertEqual(query("report", entities="sensor.bulk")["entries"], 231)

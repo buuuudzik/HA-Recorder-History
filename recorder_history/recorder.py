@@ -406,19 +406,21 @@ def apply_cleanup(backend, records, total, control):
     deleted = 0
     try:
         with control.phase("queryDelete") if control else nullcontext():
-            if control:
-                control.cleanup_progress = {"deleted": 0, "total": total}
             while deleted < total:
                 size = min(DELETE_TRANSACTION_SIZE, total - deleted) if backend.name == "MariaDB" else total
+                if control:
+                    control.cleanup_progress = {"deleted": deleted, "total": total, "batch": size}
                 with backend.transaction(write=True, control=control, finalize=deleted + size == total) as db:
                     if delete_candidates(db, islice(records, size), control, backend) != size:
                         raise RequestError("stalePreview")
                 deleted += size
                 if control:
-                    control.cleanup_progress = {"deleted": deleted, "total": total}
+                    control.cleanup_progress = {"deleted": deleted, "total": total, "batch": 0}
                     if deleted % 10_000 == 0 or deleted == total:
                         logging.info("Job %s: committed cleanup of %s/%s rows", control.id, deleted, total)
     except (RequestError, DatabaseError, JobCancelled, OSError, EOFError) as exc:
+        if control and control.cleanup_progress is not None:
+            control.cleanup_progress = {"deleted": deleted, "total": total, "batch": 0}
         if not deleted and not isinstance(exc, DatabaseConnectionLost):
             if isinstance(exc, (OSError, EOFError)):
                 raise RequestError("cleanupPlanStorage") from exc

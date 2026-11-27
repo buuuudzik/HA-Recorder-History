@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.8.10
+
+- Show a cleanup progress bar, confirmed and remaining deletions, and the size of the current batch.
+
 ## 0.8.9
 
 - Apply the saved cleanup plan without rescanning the history. Commit MariaDB cleanup in bounded batches and report confirmed progress and partial results.

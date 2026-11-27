@@ -622,8 +622,15 @@ function renderActive() {
   const scan = active?.analysis_progress;
   const scanLine = $("active-analysis-progress");
   scanLine.hidden = !analysisActive || (!scan && !cleanup);
+  const cleanupBar = $("cleanup-progress-bar");
+  const batchLine = $("cleanup-batch");
+  cleanupBar.hidden = !cleanup;
+  batchLine.hidden = !cleanup?.batch || active.cancelling;
   if (cleanup) {
-    scanLine.textContent = t("cleanupProgress", cleanup);
+    scanLine.textContent = t("cleanupProgress", { ...cleanup, remaining: cleanup.total - cleanup.deleted });
+    cleanupBar.max = cleanup.total;
+    cleanupBar.value = cleanup.deleted;
+    if (!batchLine.hidden) batchLine.textContent = t("cleanupCurrentBatch", { count: cleanup.batch });
   } else if (!scanLine.hidden) {
     scanLine.textContent = t(active.operation === "simplify" ? "duplicateScanProgress" : "stateScanProgress", {
       ...scan, size: bytes(scan.bytes),
