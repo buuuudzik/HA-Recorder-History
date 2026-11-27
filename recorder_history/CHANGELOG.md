@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.4
+
+- Separate Analysis, Entity inventory, and Operation history tabs with independently scrollable tables.
+- Osobne zakładki Analiza, Wykaz encji i Historia operacji oraz przewijanie każdej tabeli niezależnie.
+
 ## 0.6.3
 
 - Pause and resume sequential entity inventory scans.

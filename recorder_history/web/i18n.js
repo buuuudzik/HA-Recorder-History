@@ -168,7 +168,10 @@ const messages = {
     "resumeInventory": "Continue analysis",
     "inventoryPauseRequested": "Pausing after the current entity",
     "inventoryPaused": "Analysis paused",
-    "cannotChangePause": "This operation can no longer be paused or resumed."
+    "cannotChangePause": "This operation can no longer be paused or resumed.",
+    "analysisTab": "Analysis",
+    "resultsTable": "Results table",
+    "sampleTable": "Sample entries table"
   },
   "pl": {
     "language": "Język",
@@ -337,6 +340,9 @@ const messages = {
     "resumeInventory": "Wznów analizę",
     "inventoryPauseRequested": "Pauza po bieżącej encji",
     "inventoryPaused": "Analiza wstrzymana",
-    "cannotChangePause": "Tej operacji nie można już wstrzymać ani wznowić."
+    "cannotChangePause": "Tej operacji nie można już wstrzymać ani wznowić.",
+    "analysisTab": "Analiza",
+    "resultsTable": "Tabela wyników",
+    "sampleTable": "Tabela przykładowych wpisów"
   }
 };

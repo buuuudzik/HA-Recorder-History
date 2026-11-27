@@ -34,6 +34,8 @@ Wpisz hasło w polu `mariadb_password` albo podaj odwołanie `!secret` w trybie 
 
 ## Obsługa panelu
 
+Zakładka **Analiza** zawiera formularz i wyniki, **Wykaz encji** pokazuje pomiary encji, a **Historia operacji** zawiera zapisane zadania. Dłuższe tabele przewijają się we własnym obszarze.
+
 Panel wybiera pierwszy obsługiwany język z preferencji przeglądarki lub domyślnie używa angielskiego. Wybór **Polski** lub **English** można zmienić w panelu. Panel zapamiętuje go, gdy przeglądarka udostępnia pamięć lokalną.
 
 - **Raport rozmiaru** zestawia liczbę wpisów i przybliżony rozmiar każdej encji w zakresie. W rozmiarze logicznym każdy wpis ponownie dolicza swoje atrybuty. Suma ze współdzieleniem dolicza każdy współdzielony rekord atrybutów tylko raz. Oszacowanie obejmuje dane stanów, atrybuty i stały przybliżony koszt wiersza. Rozmiar bazy obejmuje dodatkowo m.in. indeksy, strony i wolne miejsce.

@@ -8,6 +8,7 @@ let language;
 let num;
 let pct;
 let view;
+let currentTab = "analysis";
 let status;
 let busy = false;
 
@@ -49,7 +50,7 @@ function applyLanguage(selected) {
   renderInventory();
   $("time-info").textContent = t("timeHint", { timezone });
   showOperation();
-  if (view) render(view);
+  renderCurrentResult();
   renderActive();
   renderHistory();
   showStatus();
@@ -250,6 +251,8 @@ function entityCell(entity) {
 }
 
 function table(id, labels, rows) {
+  const container = $(id);
+  const { scrollTop, scrollLeft } = container;
   const node = document.createElement("table");
   const heading = node.createTHead().insertRow();
   for (const label of labels) {
@@ -267,7 +270,9 @@ function table(id, labels, rows) {
       else cell.textContent = value;
     }
   }
-  $(id).replaceChildren(node);
+  container.replaceChildren(node);
+  container.scrollTop = scrollTop;
+  container.scrollLeft = scrollLeft;
 }
 
 function metrics(items) {
@@ -300,7 +305,7 @@ function render({ payload, result, cleanup, archived = false }) {
   $("result-note").textContent = isReport
     ? t("reportNote")
     : t(payload.operation === "purge" ? "purgePreviewNote" : "previewNote");
-  $("sample").replaceChildren();
+  if (isReport || !result.sample?.length) $("sample").replaceChildren();
   if (isReport) {
     metrics([[t("entries"), num.format(result.entries)], [t("logicalSize"), bytes(result.logical_bytes)],
       [t("sharedSize"), bytes(result.logical_bytes - result.shared_reference_bytes + result.shared_bytes)]]);
@@ -324,7 +329,7 @@ function render({ payload, result, cleanup, archived = false }) {
   }
   $("cleanup").hidden = isReport || archived;
   if (archived) $("history-detail").after($("result"));
-  else $("inventory-section").before($("result"));
+  else $("analysis-results").append($("result"));
   $("result").hidden = false;
 }
 
@@ -337,11 +342,53 @@ function setBusy(value) {
   updateInventoryControls();
 }
 
+function renderCurrentResult() {
+  if (currentTab === "history" && selectedHistory?.result && !selectedHistory.applying
+      && selectedHistory.operation !== "inventory") {
+    render({ payload: selectedHistory, result: selectedHistory.result, archived: true });
+  } else if (currentTab === "analysis" && view) {
+    render(view);
+  } else {
+    $("result").hidden = true;
+  }
+}
+
 function invalidate() {
   view = undefined;
-  $("inventory-section").before($("result"));
-  $("result").hidden = true;
+  if (currentTab === "analysis") $("result").hidden = true;
   setStatus();
+}
+
+const tabs = ["analysis", "inventory", "history"];
+
+function activateTab(tab, focus = false) {
+  currentTab = tab;
+  for (const name of tabs) {
+    const selected = name === tab;
+    const button = $(`tab-${name}`);
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    $(`panel-${name}`).hidden = !selected;
+  }
+  try {
+    sessionStorage.setItem("recorderHistory.tab", tab);
+  } catch {
+    // Tabs remain usable when session storage is disabled.
+  }
+  renderCurrentResult();
+  if (focus) $(`tab-${tab}`).focus();
+}
+
+for (const [index, name] of tabs.entries()) {
+  const button = $(`tab-${name}`);
+  button.addEventListener("click", () => activateTab(name));
+  button.addEventListener("keydown", (event) => {
+    const targets = { ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 };
+    if (!Object.hasOwn(targets, event.key)) return;
+    event.preventDefault();
+    activateTab(tabs[targets[event.key]], true);
+  });
 }
 
 form.addEventListener("input", () => {
@@ -376,9 +423,9 @@ async function submitPreview(payload, focusResult = false) {
     setStatus("reading");
     const [result, { cleanup }] = await Promise.all([run(payload), config]);
     view = { payload, result, cleanup };
-    render(view);
+    renderCurrentResult();
     setStatus("ready");
-    if (focusResult) $("result-title").focus();
+    if (focusResult && currentTab === "analysis") $("result-title").focus();
   } catch (error) {
     showError(error);
   } finally {
@@ -461,6 +508,9 @@ function renderActive() {
   $("cancel-job").hidden = !active || active.operation === "inventory";
   renderInventoryProgress();
   updateInventoryControls();
+  for (const [tab, running] of [["analysis", active && active.operation !== "inventory"], ["inventory", active?.operation === "inventory"]]) {
+    $(`tab-${tab}`).classList.toggle("tab-running", Boolean(running));
+  }
   if (!active) {
     $("active-description").textContent = "";
     $("active-time").textContent = "";
@@ -542,7 +592,7 @@ function renderHistory() {
       : t(entity ? "entityHistoryEmpty" : "historyEmpty");
   $("newer-history").hidden = historyOffset === 0;
   $("older-history").hidden = !historyMore;
-  $("history-table").replaceChildren();
+  if (!history.length) $("history-table").replaceChildren();
   if (history.length) {
     table("history-table", ["historyStarted", "operation", "historyStatus", "historyDuration", "historyActions"].map((key) => t(key)),
       history.map((entry) => {
@@ -594,11 +644,12 @@ function resetHistoryFilter() {
   historyRequest++;
   history = [];
   historyOffset = 0;
+  $("history-table").scrollTop = 0;
   historyMore = false;
   historyLoaded = false;
   historyError = undefined;
   selectedHistory = undefined;
-  if (view?.archived) invalidate();
+  renderCurrentResult();
   renderHistory();
 }
 
@@ -627,6 +678,7 @@ async function refreshHistory(offset = historyOffset) {
     history = page.entries;
     const selectedSummary = history.find((entry) => entry.id === selectedHistory?.id);
     if (selectedSummary) selectedHistory.stale = selectedSummary.stale;
+    if (offset !== historyOffset) $("history-table").scrollTop = 0;
     historyOffset = offset;
     historyMore = page.more;
     historyLoaded = true;
@@ -646,12 +698,7 @@ async function openHistory(id) {
     if (entity !== enteredEntity || all !== showAllHistory) return;
     selectedHistory = entry;
     historyError = undefined;
-    if (!busy) {
-      setStatus();
-      view = entry.result && !entry.applying && entry.operation !== "inventory" ? { payload: entry, result: entry.result, archived: true } : undefined;
-      if (view) render(view);
-      else $("result").hidden = true;
-    }
+    renderCurrentResult();
     renderHistory();
     $("history-detail-title").focus();
   } catch (error) {
@@ -666,7 +713,7 @@ async function removeHistory(id, button) {
     await changeJob(`./api/history/${encodeURIComponent(id)}`, "DELETE");
     if (selectedHistory?.id === id) {
       selectedHistory = undefined;
-      if (view?.payload.id === id) invalidate();
+      renderCurrentResult();
     }
     await refreshHistory();
   } catch (error) {
@@ -684,6 +731,7 @@ $("repeat-purge").addEventListener("click", () => {
   $("keep-days").value = keep_days;
   updateEntityHistory();
   showOperation();
+  activateTab("analysis");
   submitPreview({ operation: "purge", entities, keep_days }, true);
 });
 
@@ -748,7 +796,7 @@ function renderInventory() {
         : inventory.total ? t("inventoryTotals", inventory) : t("inventoryEmpty");
   $("inventory-previous").hidden = inventoryOffset === 0;
   $("inventory-next").hidden = !inventory?.more;
-  $("inventory-table").replaceChildren();
+  if (!inventory?.entities.length) $("inventory-table").replaceChildren();
   if (inventory?.entities.length) {
     table("inventory-table", ["entity", "entries", "logicalSize", "sharedSize", "inventoryMeasured", "historyActions"]
       .map((key) => t(key)), inventory.entities.map((row) => {
@@ -777,6 +825,7 @@ async function refreshInventory(offset = inventoryOffset) {
     if (request !== inventoryRequest) return;
     if (!page.entities.length && offset) return refreshInventory(Math.max(0, offset - inventoryPageSize));
     inventory = page;
+    if (offset !== inventoryOffset) $("inventory-table").scrollTop = 0;
     inventoryOffset = offset;
     inventoryLoadError = undefined;
   } catch (error) {
@@ -817,12 +866,14 @@ function useInventoryEntity(entity) {
   invalidate();
   showOperation();
   updateEntityHistory();
+  activateTab("analysis");
   $("entities").focus();
 }
 
 function inventoryFilterChanged() {
   inventoryRequest++;
   inventoryOffset = 0;
+  $("inventory-table").scrollTop = 0;
   inventorySummary = undefined;
   inventoryError = undefined;
   clearTimeout(inventorySearchTimer);
@@ -855,6 +906,12 @@ $("inventory-previous").addEventListener("click", () => refreshInventory(Math.ma
 $("inventory-next").addEventListener("click", () => refreshInventory(inventoryOffset + inventoryPageSize));
 
 applyLanguage(savedLanguage());
+try {
+  const lastTab = sessionStorage.getItem("recorderHistory.tab");
+  if (tabs.includes(lastTab)) activateTab(lastTab);
+} catch {
+  // The Analysis tab is already selected.
+}
 loadEntityNames();
 refreshInventory();
 updateEntityHistory();

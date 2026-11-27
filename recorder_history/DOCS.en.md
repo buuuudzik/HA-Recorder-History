@@ -32,6 +32,8 @@ Enter the password in `mariadb_password` or use a `!secret` reference in YAML mo
 
 ## Using the dashboard
 
+Use **Analysis** for the form and results, **Entity inventory** to browse measurements, and **Operation history** to reopen saved jobs. Longer tables scroll within their own region.
+
 The dashboard uses the first supported language in your browser preferences and falls back to English. Choose **English** or **Polski** in the language selector to override it. The panel remembers the choice in browser storage when available.
 
 - **Size report** counts entries and estimates size by entity. Logical size counts attributes for every entry. The size with sharing counts each shared attribute record once across the range. Estimates exclude database indexes, page overhead, and free space.
