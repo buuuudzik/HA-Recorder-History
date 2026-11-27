@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.2
+
+- Show friendly entity names alongside Recorder entity IDs.
+- Wyświetlanie przyjaznych nazw Home Assistanta obok identyfikatorów encji.
+
 ## 0.6.1
 
 - Wider desktop layout, refined spacing and controls, and clearer mobile tables and scan progress.

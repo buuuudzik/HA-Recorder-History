@@ -213,9 +213,39 @@ function copyEntityButton(entity) {
   return button;
 }
 
+let entityNames = new Map();
+
+function showEntityName(element) {
+  const name = entityNames.get(element.dataset.entityName);
+  element.textContent = name ?? "";
+  element.hidden = !name;
+}
+
+function entityName(entity) {
+  const element = document.createElement("span");
+  element.className = "entity-name";
+  element.dataset.entityName = entity;
+  showEntityName(element);
+  return element;
+}
+
+async function loadEntityNames() {
+  try {
+    const { names } = await jsonResponse(await fetch("./api/entity-names"));
+    entityNames = new Map(Object.entries(names));
+    for (const element of document.querySelectorAll("[data-entity-name]")) showEntityName(element);
+  } catch {
+    // Recorded IDs remain available when Home Assistant cannot supply names.
+  }
+}
+
 function entityCell(entity) {
-  const cell = textElement("span", entity);
-  cell.append(copyEntityButton(entity));
+  const cell = document.createElement("span");
+  cell.className = "entity-reference";
+  const identity = textElement("span", entity);
+  identity.className = "entity-identity";
+  identity.append(copyEntityButton(entity));
+  cell.append(entityName(entity), identity);
   return cell;
 }
 
@@ -503,7 +533,7 @@ function iconButton(symbol, key, action, danger = false) {
 function renderHistory() {
   const entity = showAllHistory ? undefined : enteredEntity;
   $("history-title").textContent = entity ? t("entityHistoryTitle", { entity }) : t("historyTitle");
-  if (entity) $("history-title").append(copyEntityButton(entity));
+  if (entity) $("history-title").append(copyEntityButton(entity), entityName(entity));
   $("toggle-history-filter").hidden = !enteredEntity;
   $("toggle-history-filter").textContent = t(showAllHistory ? "showEntityHistory" : "showAllHistory");
   $("history-status").textContent = historyError ? t(historyError)
@@ -799,6 +829,7 @@ $("inventory-previous").addEventListener("click", () => refreshInventory(Math.ma
 $("inventory-next").addEventListener("click", () => refreshInventory(inventoryOffset + inventoryPageSize));
 
 applyLanguage(savedLanguage());
+loadEntityNames();
 refreshInventory();
 updateEntityHistory();
 if (!enteredEntity) refreshHistory();

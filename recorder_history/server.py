@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from database import DatabaseError, RequestError, from_options
+from ha_recorder import get_entity_names
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from recorder import ENTITY_ID, OPERATIONS, expand_entities, run
@@ -131,6 +132,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_content(200, mime, (WEB / filename).read_bytes())
         elif path == "/api/config":
             self.send_json(200, {"cleanup": self.server.cleanup})
+        elif path == "/api/entity-names":
+            self.send_json(200, {"names": get_entity_names()})
         elif path == "/api/active":
             job = self.server.get_active()
             self.send_json(200, {"active": job.snapshot() if job else None})
