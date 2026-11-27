@@ -227,9 +227,14 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
     sample_has_candidate = False
     # Scope is explicit. A per-entity cursor keeps full-history analysis streaming.
     where = "WHERE " + " AND ".join(["m.entity_id = ?", *conditions])
+    completed_entries = completed_candidates = completed_bytes = 0
     for entity in entities:
         if control:
             control.check()
+            control.analysis_progress = {
+                "entity": entity, "entries": completed_entries,
+                "candidates": completed_candidates, "bytes": completed_bytes,
+            }
         latest, _ = db.execute("""
             SELECT s.state_id AS id FROM states s JOIN states_meta m USING (metadata_id)
             WHERE m.entity_id = ? ORDER BY s.state_id DESC LIMIT 2
@@ -244,6 +249,7 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
         """, [entity, *params]) as cursor:
             rows = iter(cursor)
             total = count = estimated = 0
+            next_update = time.monotonic() + 0.5
             anchor = None
             row = next(rows, None)
             while row is not None:
@@ -278,12 +284,25 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
                             sample.append(entry)
                         if not sample_has_candidate:
                             context.append(entry)
+                if control and time.monotonic() >= next_update:
+                    control.analysis_progress = {
+                        "entity": entity, "entries": completed_entries + total,
+                        "candidates": completed_candidates + count, "bytes": completed_bytes + estimated,
+                    }
+                    next_update = time.monotonic() + 0.5
                 row = following
+        completed_entries += total
+        completed_candidates += count
+        completed_bytes += estimated
+        if control:
+            control.analysis_progress = {
+                "entity": entity, "entries": completed_entries,
+                "candidates": completed_candidates, "bytes": completed_bytes,
+            }
         counts.append({"entity": entity, "entries": total, "candidates": count, "bytes": estimated})
-    total = sum(row["entries"] for row in counts)
-    count = sum(row["candidates"] for row in counts)
-    return {"entries": total, "candidates": count, "percent": 100 * count / total if total else 0,
-            "bytes": sum(row["bytes"] for row in counts), "entities": counts, "sample": sample,
+    return {"entries": completed_entries, "candidates": completed_candidates,
+            "percent": 100 * completed_candidates / completed_entries if completed_entries else 0,
+            "bytes": completed_bytes, "entities": counts, "sample": sample,
             "token": digest.hexdigest()}
 
 

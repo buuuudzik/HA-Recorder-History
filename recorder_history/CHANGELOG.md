@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.8.6
+
+- Show live scan counts, candidate share, and estimated reclaimable bytes during duplicate and state removal previews.
+
 ## 0.8.5
 
 - Preview up to 100 entries with their cleanup decisions and mark duplicates.

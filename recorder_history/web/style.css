@@ -153,7 +153,7 @@ button:disabled { opacity: .53; cursor: default; }
 .actions { justify-content: end; }
 #status { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 #status:empty, #active-error:empty, #inventory-status:empty, #history-status:empty { display: none; }
-#history-scope, #history-title, #inventory-progress-label, #active-description, #active-time { overflow-wrap: anywhere; }
+#history-scope, #history-title, #inventory-progress-label, #active-description, #active-time, #active-analysis-progress { overflow-wrap: anywhere; }
 .metrics { grid-template-columns: repeat(auto-fit, minmax(107px, 1fr)); margin: .6rem 0; }
 .metrics div { background: var(--muted-surface); border: 1px solid var(--line); border-radius: .6rem; padding: .55rem .65rem; }
 .metrics strong, .metrics span { display: block; }

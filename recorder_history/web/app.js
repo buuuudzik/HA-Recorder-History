@@ -604,6 +604,15 @@ function renderActive() {
     ["repack", active?.operation === "repack"]]) {
     $(`tab-${tab}`).classList.toggle("tab-running", Boolean(running));
   }
+  const scan = active?.analysis_progress;
+  const scanLine = $("active-analysis-progress");
+  scanLine.hidden = !analysisActive || !scan;
+  if (!scanLine.hidden) {
+    scanLine.textContent = t(active.operation === "simplify" ? "duplicateScanProgress" : "stateScanProgress", {
+      ...scan, size: bytes(scan.bytes),
+      share: pct.format(scan.entries ? 100 * scan.candidates / scan.entries : 0),
+    });
+  }
   if (!active) {
     $("active-description").textContent = "";
     $("active-time").textContent = "";
