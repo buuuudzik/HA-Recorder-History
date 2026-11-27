@@ -1,0 +1,42 @@
+# Historia Recorder
+
+Aplikacja dla Home Assistant OS z panelem w pasku bocznym. Obsługuje współczesny schemat Recorder w SQLite lub MariaDB na platformach amd64 i aarch64.
+
+## Instalacja lokalna
+
+1. Skopiuj katalog `recorder_history` do udziału Samba `local_apps` albo do `/local_apps` przez Terminal & SSH. Na starszych instalacjach katalog może występować pod nazwą `addons`.
+2. W Home Assistant otwórz **Ustawienia → Aplikacje → Zainstaluj aplikację**. W menu sklepu wybierz **Sprawdź aktualizacje**. W sekcji aplikacji lokalnych wybierz **Historia Recorder**, zainstaluj ją i uruchom.
+3. Otwórz interfejs aplikacji. Włącz **Pokaż na pasku bocznym**, aby mieć do niego stały dostęp.
+
+Jeśli hostujesz całe repozytorium Git, możesz też dodać jego adres w menu repozytoriów w sklepie aplikacji Home Assistant.
+
+## Konfiguracja
+
+- `backend` wybiera bazę. Domyślne `sqlite` obsługuje plik wskazany przez `database`, domyślnie `home-assistant_v2.db`. Ścieżka jest względem katalogu konfiguracji Home Assistant.
+- `enable_cleanup` jest domyślnie wyłączone. Włącz tę opcję i uruchom ponownie aplikację, aby użyć przycisku usuwania. Przed pierwszym czyszczeniem wykonaj kopię zapasową bazy Recorder.
+
+### MariaDB
+
+Ustaw `backend: mariadb` i podaj dane bazy, z której korzysta Recorder. Dla aplikacji MariaDB w Home Assistant OS domyślny host to `core-mariadb`.
+
+```yaml
+backend: mariadb
+mariadb_host: core-mariadb
+mariadb_port: 3306
+mariadb_database: homeassistant
+mariadb_user: homeassistant
+enable_cleanup: false
+```
+
+Wpisz hasło w polu `mariadb_password` albo podaj odwołanie `!secret` w trybie YAML. Po zapisaniu uruchom aplikację ponownie. Raport i podgląd wymagają uprawnień `SELECT` do tabel `states`, `states_meta` i `state_attributes`. Czyszczenie wymaga także `UPDATE` i `DELETE` na `states`. Tabele muszą korzystać z InnoDB. Dla zewnętrznego serwera z zaufanym certyfikatem ustaw `mariadb_tls: true` i użyj nazwy hosta zgodnej z certyfikatem.
+
+## Obsługa panelu
+
+- **Raport rozmiaru** zestawia liczbę wpisów i przybliżony rozmiar każdej encji w zakresie. W rozmiarze logicznym każdy wpis ponownie dolicza swoje atrybuty. Suma ze współdzieleniem dolicza każdy współdzielony rekord atrybutów tylko raz. Oszacowanie obejmuje dane stanów, atrybuty i stały przybliżony koszt wiersza. Rozmiar bazy obejmuje dodatkowo m.in. indeksy, strony i wolne miejsce.
+- **Analiza zmienności i duplikatów** wylicza udział wpisów kwalifikujących się do usunięcia. Dla wartości liczbowych obowiązuje delta bezwzględna w jednostkach encji. Stany tekstowe muszą być identyczne. Porównanie odbywa się względem ostatniego zachowanego wpisu i wymaga identycznych zapisanych atrybutów. Pierwszy i ostatni wpis w wybranym zakresie są zachowywane.
+- **Usuwanie wybranego stanu** dopasowuje pełną wartość, np. `unavailable`, z uwzględnieniem wielkości liter i spacji. Analiza i usuwanie wymagają jawnej listy encji. Dwa ostatnio zapisane wiersze danej encji są chronione w obu trybach.
+- Daty stosują strefę przeglądarki. Początek jest włączny, a koniec wyłączny. Puste pola dat oznaczają całą dostępną historię.
+
+Po zatwierdzeniu aplikacja przelicza kandydatów w transakcji bazy. Jeżeli zestaw uległ zmianie, trzeba odświeżyć podgląd. Czyszczenie dotyczy stanów Recorder i odłącza odwołania do usuniętych wierszy podobnie jak mechanizm czyszczenia Recorder. Może to wpłynąć na wpisy wyświetlane w dzienniku aktywności. Istniejące statystyki długoterminowe są przechowywane osobno. Recorder sam obsługuje osierocone współdzielone atrybuty. Zwolnione miejsce może być wykorzystane przez kolejne zapisy. Rozmiar pliku bazy po usunięciu może pozostać taki sam.
+
+Ponowna weryfikacja i usunięcie mogą opóźnić zapisy Recorder przy dużym zakresie. SQLite blokuje równoległe zapisy, a MariaDB blokuje odczytywane rekordy i zakresy w transakcji czyszczenia. Przy dużej bazie zacznij od jednej encji i krótkiego przedziału.

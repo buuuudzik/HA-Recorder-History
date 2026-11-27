@@ -1,0 +1,48 @@
+name: Build app
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify native image
+        run: docker build recorder_history
+  recorder:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: test-root-only
+          MARIADB_DATABASE: recorder_test
+          MARIADB_USER: recorder_test
+          MARIADB_PASSWORD: test-recorder-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r recorder_history/requirements.txt
+      - run: python -m unittest discover -s tests
+        env:
+          PYTHONPATH: recorder_history
+          RECORDER_TEST_MARIADB_PORT: ${{ job.services.mariadb.ports[3306] }}

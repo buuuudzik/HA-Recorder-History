@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Historia Recorder</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><h1>Historia Recorder</h1>
+      <p>Sprawdź, ile miejsca zajmuje historia encji, i wybierz wpisy do uporządkowania.</p>
+    </header>
+    <form id="query">
+      <section aria-labelledby="scope-title">
+        <h2 id="scope-title">Zakres historii</h2>
+        <label for="entities">Identyfikatory encji</label>
+        <textarea id="entities" rows="3" placeholder="sensor.temperature&#10;sensor.humidity"></textarea>
+        <p class="hint">Oddziel identyfikatory przecinkiem lub nowym wierszem. Puste pole obejmuje wszystkie encje w raporcie.</p>
+        <div class="grid">
+          <label>Od <input type="datetime-local" id="start"></label>
+          <label>Do <input type="datetime-local" id="end"></label>
+        </div>
+        <p class="hint" id="time-info">Puste daty oznaczają całą dostępną historię. Koniec przedziału jest wyłączny.</p>
+      </section>
+      <section aria-labelledby="operation-title">
+        <h2 id="operation-title">Operacja</h2>
+        <label for="operation">Wybierz operację</label>
+        <select id="operation">
+          <option value="report">Raport rozmiaru</option>
+          <option value="simplify">Analiza zmienności i duplikatów</option>
+          <option value="remove">Usuwanie wybranego stanu</option>
+        </select>
+        <div id="delta-settings" hidden>
+          <label for="delta">Maksymalne odchylenie (delta)</label>
+          <input id="delta" type="text" inputmode="decimal" value="0">
+          <p class="hint">Podaj deltę w jednostce encji. Analiza zachowuje zmiany atrybutów i porównuje wartości z ostatnim zachowanym wpisem. Zero dopuszcza tylko równe wartości.</p>
+        </div>
+        <div id="state-settings" hidden>
+          <label for="state">Dokładna wartość stanu</label>
+          <input id="state" maxlength="255" value="unavailable">
+          <p class="hint">Wielkość liter i spacje mają znaczenie.</p>
+        </div>
+        <button id="submit" type="submit">Generuj raport</button>
+      </section>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="result" aria-labelledby="result-title" hidden>
+      <h2 id="result-title">Wynik</h2>
+      <div class="metrics" id="metrics"></div>
+      <p class="hint" id="result-note"></p>
+      <div id="table" class="table-scroll"></div>
+      <div id="sample" class="table-scroll"></div>
+      <div id="cleanup" hidden>
+        <p id="cleanup-note"></p>
+        <button id="delete" class="danger" type="button" hidden>Usuń wpisy</button>
+      </div>
+    </section>
+    <dialog id="confirm">
+      <form method="dialog">
+        <h2>Potwierdź usunięcie</h2>
+        <p id="confirm-note"></p>
+        <div class="actions">
+          <button value="cancel" autofocus>Anuluj</button>
+          <button value="delete" class="danger">Usuń trwale</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

@@ -1,0 +1,34 @@
+name: Historia Recorder
+version: "0.2.0"
+slug: recorder_history
+description: Raporty, analiza i czyszczenie historii stanów Home Assistant
+arch:
+  - amd64
+  - aarch64
+init: false
+ingress: true
+panel_title: Historia Recorder
+panel_icon: mdi:database-search
+panel_admin: true
+map:
+  - type: homeassistant_config
+    read_only: false
+options:
+  backend: sqlite
+  mariadb_host: core-mariadb
+  mariadb_port: 3306
+  mariadb_database: homeassistant
+  mariadb_user: homeassistant
+  mariadb_tls: false
+  database: home-assistant_v2.db
+  enable_cleanup: false
+schema:
+  backend: "list(sqlite|mariadb)"
+  mariadb_host: str
+  mariadb_port: port
+  mariadb_database: str
+  mariadb_user: str
+  mariadb_password: "password?"
+  mariadb_tls: bool
+  database: str
+  enable_cleanup: bool
