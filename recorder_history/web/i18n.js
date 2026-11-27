@@ -155,7 +155,7 @@ const messages = {
     "inventoryProgress": "Analyzed {done} of {total} · {entity}",
     "inventoryMeasured": "Measured",
     "inventoryPending": "To analyze",
-    "inventoryTotals": "Entities ({total}) · To analyze ({pending})",
+    "inventoryTotals": "Entities ({total}) · To analyze ({pending}) · Small ({small})",
     "inventoryFinished": "Analyzed ({scanned}) · New ({discovered})",
     "inventoryEmpty": "Scan Recorder or find new entities to populate this list.",
     "inventoryNoResults": "No entities match these filters.",
@@ -174,7 +174,14 @@ const messages = {
     "sampleTable": "Sample entries table",
     "inventoryPrioritize": "Measure this entity next",
     "inventoryFetchOne": "Measure this entity",
-    "inventoryNextEntity": "Next in queue ({entity})"
+    "inventoryNextEntity": "Next in queue ({entity})",
+    "inventorySizeFilter": "Small entity filter",
+    "hideSmall": "Hide small",
+    "showAllSizes": "All entities",
+    "onlySmall": "Only small",
+    "markSmall": "Mark as small",
+    "unmarkSmall": "Remove small mark",
+    "inventoryEntityMissing": "This entity is no longer in the inventory."
   },
   "pl": {
     "language": "Język",
@@ -330,7 +337,7 @@ const messages = {
     "inventoryProgress": "Przeanalizowano {done} z {total} · {entity}",
     "inventoryMeasured": "Pomiar",
     "inventoryPending": "Do analizy",
-    "inventoryTotals": "Encje ({total}) · Do analizy ({pending})",
+    "inventoryTotals": "Encje ({total}) · Do analizy ({pending}) · Małe ({small})",
     "inventoryFinished": "Przeanalizowano ({scanned}) · Nowe ({discovered})",
     "inventoryEmpty": "Przeanalizuj historię lub wyszukaj nowe encje, aby wypełnić wykaz.",
     "inventoryNoResults": "Brak encji pasujących do filtrów.",
@@ -349,6 +356,13 @@ const messages = {
     "sampleTable": "Tabela przykładowych wpisów",
     "inventoryPrioritize": "Zmierz tę encję jako następną",
     "inventoryFetchOne": "Pobierz dane tej encji",
-    "inventoryNextEntity": "Następna w kolejce ({entity})"
+    "inventoryNextEntity": "Następna w kolejce ({entity})",
+    "inventorySizeFilter": "Filtr małych encji",
+    "hideSmall": "Ukryj małe",
+    "showAllSizes": "Wszystkie encje",
+    "onlySmall": "Tylko małe",
+    "markSmall": "Oznacz jako małą",
+    "unmarkSmall": "Cofnij oznaczenie małej encji",
+    "inventoryEntityMissing": "Tej encji nie ma już w wykazie."
   }
 };

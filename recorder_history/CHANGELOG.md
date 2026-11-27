@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.6
+
+- Mark small entities and hide them by default in the inventory.
+- Ręczne oznaczanie i domyślne ukrywanie małych encji w wykazie.
+
 ## 0.6.5
 
 - Prioritize an entity from the inventory without stopping an ongoing scan.

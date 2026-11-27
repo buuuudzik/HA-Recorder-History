@@ -766,6 +766,7 @@ let inventoryLoadError;
 let inventorySummary;
 let inventorySearchTimer;
 const refreshingEntities = new Set();
+const updatingSmallEntities = new Set();
 
 function updateInventoryControls() {
   const disabled = busy || Boolean(active) || refreshingEntities.size > 0;
@@ -823,7 +824,11 @@ function renderInventory() {
       const scan = iconButton("⟳", "inventoryScanOne", () => refreshInventoryEntity(row.entity));
       scan.dataset.scanEntity = row.entity;
       if (row.measured == null) scan.dataset.unmeasured = "true";
-      actions.append(iconButton("↗", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan);
+      const small = iconButton(row.small ? "◆" : "◇", row.small ? "unmarkSmall" : "markSmall",
+        () => toggleSmall(row));
+      small.setAttribute("aria-pressed", String(Boolean(row.small)));
+      small.disabled = updatingSmallEntities.has(row.entity);
+      actions.append(iconButton("↗", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan, small);
       return [entityCell(row.entity), row.entries == null ? "—" : num.format(row.entries),
         row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
         row.measured == null ? t("inventoryPending") : localDate(row.measured), actions];
@@ -838,7 +843,7 @@ function renderInventory() {
 async function refreshInventory(offset = inventoryOffset) {
   const request = ++inventoryRequest;
   const params = new URLSearchParams({ search: $("inventory-search").value.trim(), offset,
-    order: $("inventory-order").value || "entity", pending: $("only-missing").checked ? "1" : "0" });
+    order: $("inventory-order").value || "entity", size: $("inventory-size-filter").value || "regular", pending: $("only-missing").checked ? "1" : "0" });
   try {
     const page = await jsonResponse(await fetch(`./api/inventory?${params}`));
     if (request !== inventoryRequest) return;
@@ -876,6 +881,22 @@ async function scanInventory(mode, entity) {
     refreshInventory();
     refreshActive();
     refreshHistory();
+  }
+}
+
+async function toggleSmall(row) {
+  if (updatingSmallEntities.has(row.entity)) return;
+  updatingSmallEntities.add(row.entity);
+  inventoryError = undefined;
+  inventorySummary = undefined;
+  renderInventory();
+  try {
+    await postJson("./api/inventory/small", { entity: row.entity, small: !row.small });
+  } catch (error) {
+    inventoryError = { key: error.message };
+  } finally {
+    updatingSmallEntities.delete(row.entity);
+    await refreshInventory();
   }
 }
 
@@ -942,6 +963,7 @@ $("scan-missing").addEventListener("click", () => scanInventory("missing"));
 $("scan-all").addEventListener("click", () => scanInventory("all"));
 $("inventory-search").addEventListener("input", inventoryFilterChanged);
 $("inventory-order").addEventListener("change", inventoryFilterChanged);
+$("inventory-size-filter").addEventListener("change", inventoryFilterChanged);
 $("only-missing").addEventListener("change", inventoryFilterChanged);
 $("inventory-previous").addEventListener("click", () => refreshInventory(Math.max(0, inventoryOffset - inventoryPageSize)));
 $("inventory-next").addEventListener("click", () => refreshInventory(inventoryOffset + inventoryPageSize));

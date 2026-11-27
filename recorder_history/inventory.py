@@ -16,33 +16,49 @@ class Inventory:
         self.backend = backend
         self.key = json.dumps(backend.catalog_key())
         with history.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS inventory (
                     catalog TEXT NOT NULL, entity TEXT NOT NULL, measured REAL,
                     entries INTEGER, logical_bytes INTEGER, stored_bytes INTEGER,
+                    small INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (catalog, entity)
                 ) WITHOUT ROWID
             """)
 
-    def list(self, search, pending, offset, order):
+            if "small" not in {row["name"] for row in db.execute("PRAGMA table_info(inventory)")}:
+                db.execute("ALTER TABLE inventory ADD COLUMN small INTEGER NOT NULL DEFAULT 0")
+
+    def set_small(self, entity, small):
+        if not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity) or type(small) is not bool:
+            raise RequestError("invalidData")
+        with self.history.connect() as db:
+            updated = db.execute("UPDATE inventory SET small = ? WHERE catalog = ? AND entity = ?",
+                                 (small, self.key, entity)).rowcount
+            if not updated:
+                raise RequestError("inventoryEntityMissing")
+
+    def list(self, search, pending, offset, order, size="regular"):
         escaped = search.replace("!", "!!").replace("%", "!%").replace("_", "!_")
         condition = "catalog = ? AND entity LIKE ? ESCAPE '!'"
         if pending:
             condition += " AND measured IS NULL"
+        condition += {"regular": " AND small = 0", "all": "", "small": " AND small = 1"}[size]
         order_by = {"entity": "entity", "entries": "entries DESC, entity",
                     "size": "logical_bytes DESC, entity"}[order]
         with self.history.connect() as db:
             db.execute("BEGIN")
             rows = db.execute(f"""
-                SELECT entity, measured, entries, logical_bytes, stored_bytes
+                SELECT entity, measured, entries, logical_bytes, stored_bytes, small
                 FROM inventory WHERE {condition}
                 ORDER BY {order_by} LIMIT ? OFFSET ?
             """, (self.key, f"%{escaped}%", PAGE_SIZE + 1, offset)).fetchall()
             totals = db.execute("""
-                SELECT COUNT(*) AS total, COUNT(measured) AS measured FROM inventory WHERE catalog = ?
+                SELECT COUNT(*) AS total, COUNT(measured) AS measured, COALESCE(SUM(small), 0) AS small
+                FROM inventory WHERE catalog = ?
             """, (self.key,)).fetchone()
         return {"entities": [dict(row) for row in rows[:PAGE_SIZE]], "more": len(rows) > PAGE_SIZE,
-                "total": totals["total"], "pending": totals["total"] - totals["measured"]}
+                "total": totals["total"], "pending": totals["total"] - totals["measured"], "small": totals["small"]}
 
     def discover(self, control):
         with self.backend.transaction(write=False, control=control, finalize=False) as db:

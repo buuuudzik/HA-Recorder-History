@@ -76,3 +76,5 @@ Pomiar zawiera liczbę wpisów, rozmiar logiczny, rozmiar z uwzględnieniem wsp�
 Przycisk **Wstrzymaj** przy pasku postępu pozwala zakończyć bieżący pomiar i zatrzymać się przed następną encją. **Wznów analizę** kontynuuje to samo zadanie. Pauza działa także po odświeżeniu panelu, dopóki aplikacja działa.
 
 Ikona ⟳ w wierszu wykazu jest dostępna także podczas skanowania. Po kliknięciu encja wskakuje na początek kolejki i zostanie zmierzona po bieżącej. Gdy kolejka jest bezczynna, pomiar rusza od razu. Podczas ręcznej pauzy encja oczekuje na wznowienie.
+
+Ikona ◇ pozwala oznaczyć pozycję jako małą. Domyślnie wykaz ukrywa takie encje. Użyj filtra **Wszystkie encje** lub **Tylko małe**, aby je pokazać, a ikoną ◆ cofnąć oznaczenie. Oznaczenie jest ręczne i pozostaje zapisane po odświeżeniu pomiaru oraz po restarcie. Dotyczy widoczności w wykazie.

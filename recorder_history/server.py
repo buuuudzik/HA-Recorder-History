@@ -170,13 +170,15 @@ class Handler(BaseHTTPRequestHandler):
         offset = params.get("offset", ["0"])[0]
         search = params.get("search", [""])[0]
         order = params.get("order", ["entity"])[0]
+        size = params.get("size", ["regular"])[0]
         if (not offset.isascii() or not offset.isdecimal() or len(offset) > 9
-                or len(search) > 255 or order not in ("entity", "entries", "size")):
+                or len(search) > 255 or order not in ("entity", "entries", "size")
+                or size not in ("regular", "all", "small")):
             self.send_json(400, {"error": "invalidData"})
             return
         try:
             self.send_json(200, self.server.inventory.list(
-                search, params.get("pending") == ["1"], int(offset), order
+                search, params.get("pending") == ["1"], int(offset), order, size
             ))
         except sqlite3.Error:
             logging.exception("Could not read entity inventory")
@@ -236,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("cancel", "pause", "resume"):
             self.control_job(job_id, action)
             return
-        if self.path not in ("/api/jobs", "/api/entities/expand", "/api/inventory/refresh"):
+        if self.path not in ("/api/jobs", "/api/entities/expand", "/api/inventory/refresh", "/api/inventory/small"):
             self.send_json(404, {"error": "notFound"})
             return
         if (self.headers.get("X-Recorder-Request") != "1"
@@ -268,12 +270,16 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/api/inventory/refresh":
                 response = self.server.refresh_entity(payload.get("entity"))
+            elif self.path == "/api/inventory/small":
+                self.server.inventory.set_small(payload.get("entity"), payload.get("small"))
+                self.send_json(200, {"small": payload["small"]})
+                return
             else:
                 response = {"job": self.server.submit(payload)}
         except RequestError as error:
             self.send_json(409, {"error": str(error)})
         except sqlite3.Error:
-            logging.exception("Could not create job history")
+            logging.exception("Could not save app data")
             self.send_json(503, {"error": "historyError"})
         else:
             self.send_json(202, response)
