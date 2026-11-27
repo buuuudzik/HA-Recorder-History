@@ -615,6 +615,11 @@ async function refreshActive() {
     if ((previous?.operation === "inventory" || active?.operation === "inventory")
         && (previous?.id !== active?.id || previous?.progress?.done !== active?.progress?.done)) {
       refreshInventory();
+      summaryDirty = true;
+    }
+    if (currentTab === "summary" && summaryDirty && !summaryLoading
+        && (active?.operation !== "inventory" || Date.now() - summaryLastRefresh >= 5000)) {
+      refreshSummary();
     }
   } catch {
     // Poll again after a transient disconnect.
@@ -1094,6 +1099,8 @@ let summaryResult;
 let databaseFootprint;
 let summaryFeedback;
 let summaryLoading = false;
+let summaryLastRefresh = 0;
+let summaryDirty = false;
 let summaryRequest = 0;
 let summaryNeedsInventory = false;
 
@@ -1115,14 +1122,42 @@ function renderSummary() {
   $("summary-result").hidden = !summaryResult;
   if (!summaryResult) return;
   const result = summaryResult;
-  $("summary-measured").textContent = t("summaryMeasuredRange", {
-    oldest: localDate(result.oldest), newest: localDate(result.newest),
-  });
+  $("summary-measured").hidden = result.oldest == null;
+  if (result.oldest != null) {
+    $("summary-measured").textContent = t("summaryMeasuredRange", {
+      oldest: localDate(result.oldest), newest: localDate(result.newest),
+    });
+  }
   metrics([[t("summaryEntities"), num.format(result.entities.length)], [t("entries"), num.format(result.entries)],
-    [t("logicalSize"), bytes(result.logical_bytes)],
-    [t("sharedSize"), bytes(result.stored_bytes)]],
+    [t("logicalSize"), bytes(result.logical_bytes)], [t("sharedSize"), bytes(result.stored_bytes)]],
   "summary-metrics");
+
   const field = $("summary-measure").value;
+  const sorted = field === "logical_bytes" ? result.entities
+    : [...result.entities].sort((a, b) => b[field] - a[field] || a.entity.localeCompare(b.entity));
+  if (sorted.length) {
+    table("summary-table", [t("entity"), t("entries"), t("logicalSize"), t("sharedSize"), t("inventoryMeasured")],
+      sorted.map((row) => [entityCell(row.entity), num.format(row.entries),
+        bytes(row.logical_bytes), bytes(row.stored_bytes), localDate(row.measured)]));
+  } else $("summary-table").replaceChildren();
+
+  $("summary-chart-section").hidden = !result.total || Boolean(result.pending);
+  $("summary-missing").hidden = !result.pending;
+  const missingList = $("summary-missing-list");
+  if (result.pending) {
+    const scroller = missingList.parentElement;
+    const scrollTop = scroller.scrollTop;
+    const items = document.createDocumentFragment();
+    for (const entity of result.missing) {
+      const item = document.createElement("li");
+      item.append(entityCell(entity));
+      items.append(item);
+    }
+    missingList.replaceChildren(items);
+    scroller.scrollTop = scrollTop;
+    return;
+  }
+  missingList.replaceChildren();
   const slices = summarySlices(result.entities, field);
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
   const chart = $("summary-chart");
@@ -1163,11 +1198,7 @@ function renderSummary() {
     legend.append(item);
     angle = end;
   }
-  const sorted = field === "logical_bytes" ? result.entities
-    : [...result.entities].sort((a, b) => b[field] - a[field] || a.entity.localeCompare(b.entity));
-  table("summary-table", [t("entity"), t("entries"), t("logicalSize"), t("sharedSize"), t("inventoryMeasured")],
-    sorted.map((row) => [entityCell(row.entity), num.format(row.entries),
-      bytes(row.logical_bytes), bytes(row.stored_bytes), localDate(row.measured)]));
+
 }
 
 $("summary-measure").addEventListener("change", renderSummary);
@@ -1176,23 +1207,21 @@ $("summary-inventory").addEventListener("click", () => activateTab("inventory", 
 
 async function refreshSummary() {
   const request = ++summaryRequest;
+  summaryLastRefresh = Date.now();
+  summaryDirty = false;
   summaryLoading = true;
-  summaryResult = undefined;
-  databaseFootprint = undefined;
   summaryFeedback = undefined;
-  summaryNeedsInventory = false;
   renderSummary();
   try {
     const result = await jsonResponse(await fetch("./api/inventory/summary"));
     if (request !== summaryRequest) return;
     databaseFootprint = result;
-    if (!result.total || result.pending) {
-      summaryNeedsInventory = true;
+    summaryResult = result;
+    summaryNeedsInventory = !result.total || Boolean(result.pending);
+    if (summaryNeedsInventory) {
       summaryFeedback = result.total
         ? { key: "summaryIncomplete", values: { pending: result.pending, total: result.total } }
         : { key: "summaryNoInventory" };
-    } else {
-      summaryResult = result;
     }
   } catch (error) {
     if (request !== summaryRequest) return;

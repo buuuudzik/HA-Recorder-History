@@ -149,14 +149,19 @@ class RecorderTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "inventory.db"
             inventory = Inventory(History(path), backend)
-            self.assertEqual(inventory.summary(), {"total": 0, "pending": 0, "entities": []})
+            summary = inventory.summary()
+            self.assertEqual((summary["total"], summary["pending"], summary["entries"]), (0, 0, 0))
+            self.assertEqual(summary["missing"], [])
+            self.assertIsNone(summary["oldest"])
 
             def start(mode, entity=None, **options):
                 job = JobControl("inventory-test", "inventory", False, backend.name)
                 return inventory.run({"mode": mode, "entities": entity, **options}, job)
 
             self.assertEqual(start("discover"), {"scanned": 0, "discovered": 2})
-            self.assertEqual(inventory.summary(), {"total": 2, "pending": 2, "entities": []})
+            summary = inventory.summary()
+            self.assertEqual(summary["missing"], ["sensor.other", "sensor.test"])
+            self.assertEqual(summary["entities"], [])
             self.assertEqual(inventory.list("", True, 0, "entity")["pending"], 2)
             self.assertEqual(inventory.list("sensor.test", True, 0, "entity")["entities"][0]["measured"], None)
 
@@ -171,7 +176,10 @@ class RecorderTest(unittest.TestCase):
                 inventory.run({"mode": "all"}, job)
             self.assertEqual(job.snapshot()["progress"]["done"], 1)
             self.assertEqual(inventory.list("", True, 0, "entity")["pending"], 1)
-            self.assertEqual(inventory.summary(), {"total": 2, "pending": 1, "entities": []})
+            summary = inventory.summary()
+            self.assertEqual((summary["total"], summary["pending"], summary["entries"]), (2, 1, 1))
+            self.assertEqual(summary["missing"], ["sensor.test"])
+            self.assertEqual([row["entity"] for row in summary["entities"]], ["sensor.other"])
 
             inventory = Inventory(History(path), backend)
             self.assertEqual(start("missing"), {"scanned": 1, "discovered": 0})
@@ -381,7 +389,11 @@ class RecorderTest(unittest.TestCase):
             self.assertEqual((summary["oldest"], summary["newest"]), (1, 35))
             with history.connect() as db:
                 db.execute("UPDATE inventory SET stored_bytes = NULL WHERE entity = 'sensor.item_0'")
-            self.assertEqual(inventory.summary(), {"total": 35, "pending": 1, "entities": []})
+            summary = inventory.summary()
+            self.assertEqual(summary["missing"], ["sensor.item_0"])
+            self.assertEqual((summary["total"], summary["pending"], len(summary["entities"])), (35, 1, 34))
+            self.assertEqual((summary["entries"], summary["logical_bytes"], summary["stored_bytes"]), (34, 340, 170))
+            self.assertEqual(summary["oldest"], 2)
 
     def test_history_suggestions_index_new_and_existing_operations(self):
         with tempfile.TemporaryDirectory() as directory:

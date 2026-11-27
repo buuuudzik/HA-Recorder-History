@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.8.1
+
+- Show partial inventory totals and list every entity missing a full measurement in place of the pie chart.
+
 ## 0.8.0
 
 - Show the total Recorder database size and chart saved entity measurements.

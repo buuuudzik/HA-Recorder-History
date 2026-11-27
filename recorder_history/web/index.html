@@ -126,17 +126,25 @@
         <div id="summary-result" hidden>
           <p id="summary-measured" class="hint"></p>
           <div id="summary-metrics" class="metrics"></div>
-          <label for="summary-measure" data-i18n="summaryMeasure">Chart measure</label>
-          <select id="summary-measure">
-            <option value="logical_bytes" data-i18n="logicalSize">Logical size</option>
-            <option value="stored_bytes" data-i18n="sharedSize">Size with sharing</option>
-          </select>
-          <p class="hint" data-i18n="summaryThreshold"></p>
-          <div class="summary-chart">
-            <svg id="summary-chart" viewBox="0 0 200 200" role="img" data-aria-label="summaryChart"></svg>
-            <ul id="summary-legend"></ul>
+          <div id="summary-missing" hidden>
+            <h3 id="summary-missing-title" data-i18n="summaryMissingTitle">Entities without a full measurement</h3>
+            <div class="table-scroll missing-list" tabindex="0" role="region" aria-labelledby="summary-missing-title">
+              <ul id="summary-missing-list"></ul>
+            </div>
           </div>
-          <p id="summary-empty" data-i18n="summaryEmpty" hidden>No recorded entity history.</p>
+          <div id="summary-chart-section">
+            <label for="summary-measure" data-i18n="summaryMeasure">Chart measure</label>
+            <select id="summary-measure">
+              <option value="logical_bytes" data-i18n="logicalSize">Logical size</option>
+              <option value="stored_bytes" data-i18n="sharedSize">Size with sharing</option>
+            </select>
+            <p class="hint" data-i18n="summaryThreshold"></p>
+            <div class="summary-chart">
+              <svg id="summary-chart" viewBox="0 0 200 200" role="img" data-aria-label="summaryChart"></svg>
+              <ul id="summary-legend"></ul>
+            </div>
+            <p id="summary-empty" data-i18n="summaryEmpty" hidden>No recorded entity history.</p>
+          </div>
           <div id="summary-table" class="table-scroll" tabindex="0" role="region" data-aria-label="summaryTitle"></div>
         </div>
       </section>

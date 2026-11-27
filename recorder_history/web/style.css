@@ -309,3 +309,7 @@ dialog::backdrop { background: #06171999; }
 .repack-confirmation input { flex: none; min-inline-size: 1rem; margin-top: .25em; }
 .repack-confirmation span { min-width: 0; overflow-wrap: anywhere; }
 #repack-space span { overflow-wrap: anywhere; }
+
+.missing-list { max-block-size: min(37dvh, 26rem); }
+#summary-missing-list { margin: .35rem 0; padding-inline: 2rem .65rem; }
+#summary-missing-list li { padding-block: .12rem; overflow-wrap: anywhere; }
