@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.8.4
+
+- Show partial inventory measurement totals and the current batch wait in the dashboard.
+
 ## 0.8.3
 
 - Measure inventory entities in batches ordered by timestamp and state ID and count shared attributes once across batches.

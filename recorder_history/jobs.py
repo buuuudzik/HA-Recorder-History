@@ -38,6 +38,7 @@ class JobControl:
         self.pending_entities = OrderedDict()
         self.current_entity = None
         self.current_baseline = False
+        self.measurement = None
         self.entities_done = 0
         self.next_entity = None
 
@@ -129,7 +130,16 @@ class JobControl:
             self.entities_done += 1
             self.current_entity = None
             self.current_baseline = False
+            self.measurement = None
             self._update_progress()
+
+    def update_measurement(self, stage, batch=0, entries=0, stored_bytes=0, attempt=None):
+        with self.lock:
+            self.measurement = {
+                "stage": stage, "batch": batch, "entries": entries, "stored_bytes": stored_bytes,
+                "attempt": attempt if attempt is not None else (self.measurement or {}).get("attempt", 1),
+                "started": time.time(),
+            }
 
     def _finish(self):
         self.cancellable = False
@@ -161,6 +171,7 @@ class JobControl:
                 "cancelling": self.cancelled.is_set(),
                 "accepts_entities": self.scannable and self.cancellable and not self.cancelled.is_set(),
                 "next_entity": self.next_entity,
+                "measurement": self.measurement,
                 "pausable": self.pausable and self.cancellable and not self.cancelled.is_set(),
                 "pause_state": self.pause_state,
                 "progress": dict(zip(("done", "total", "entity"), progress)) if progress else None}

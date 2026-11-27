@@ -141,6 +141,7 @@ class Inventory:
         for attempt in (1, 2):
             control.check()
             started = time.monotonic()
+            control.update_measurement("inventoryPreparingMeasurement", attempt=attempt)
             try:
                 with self.backend.transaction(write=False, control=control, finalize=False) as db:
                     result = measure_entity(db, entity, self.backend.byte_cast, control)
@@ -153,6 +154,7 @@ class Inventory:
                     raise
         control.check()
         stored = result["stored_bytes"]
+        control.update_measurement("inventorySavingMeasurement", entries=result["entries"], stored_bytes=stored)
         measured = time.time()
         with self.history.connect() as db:
             db.execute("""

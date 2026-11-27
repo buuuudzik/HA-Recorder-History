@@ -124,6 +124,7 @@ def measure_entity(db, entity, byte_cast, control, batch_size=10_000):
     state_bytes = STATE_BYTES.format(byte_cast=byte_cast)
     attr_bytes = ATTR_BYTES.format(byte_cast=byte_cast)
     seen_attributes = set()
+    batch = 0
     # The Recorder index orders each entity by timestamp, with the primary
     # key breaking ties. Scan legacy NULL timestamps as a separate range.
     for timestamp_range in ("IS NULL", "IS NOT NULL"):
@@ -140,6 +141,9 @@ def measure_entity(db, entity, byte_cast, control, batch_size=10_000):
                     timestamp = last["last_updated_ts"]
                     after = "AND s.last_updated_ts >= ? AND (s.last_updated_ts > ? OR s.state_id > ?)"
                     params.extend((timestamp, timestamp, last["state_id"]))
+            batch += 1
+            control.update_measurement("inventoryWaitingForBatch", batch=batch, entries=result["entries"],
+                                       stored_bytes=result["stored_bytes"])
             rows, _ = db.execute(f"""
                 SELECT batch.state_id, batch.last_updated_ts, batch.state_bytes,
                        a.attributes_id, {attr_bytes} AS attr_bytes
@@ -165,6 +169,8 @@ def measure_entity(db, entity, byte_cast, control, batch_size=10_000):
             if len(rows) < batch_size:
                 break
             last = rows[-1]
+    control.update_measurement("inventoryFinishingMeasurement", entries=result["entries"],
+                               stored_bytes=result["stored_bytes"])
     return result
 
 

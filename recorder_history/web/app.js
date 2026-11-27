@@ -874,7 +874,7 @@ function renderInventoryProgress() {
   const job = active?.operation === "inventory" ? active : undefined;
   $("inventory-progress").hidden = !job;
   if (!job) return;
-  const { progress } = job;
+  const { progress, measurement } = job;
   const pause = $("inventory-pause");
   const resume = job.pause_state === "paused" || job.pause_state === "requested";
   const progressText = progress ? t("inventoryProgress", { ...progress, entity: progress.entity ?? "—" }) : t(job.stage);
@@ -882,6 +882,17 @@ function renderInventoryProgress() {
     : job.pause_state === "paused" ? "inventoryPaused"
       : job.pause_state === "requested" ? "inventoryPauseRequested" : undefined;
   $("inventory-progress-label").textContent = state ? `${t(state)} · ${progressText}` : progressText;
+  const detail = $("inventory-measurement");
+  detail.hidden = !measurement || !progress?.entity || job.cancelling;
+  if (!detail.hidden) {
+    const values = {
+      ...measurement, size: bytes(measurement.stored_bytes),
+      seconds: Math.max(0, Math.floor(Date.now() / 1000 - measurement.started)),
+    };
+    const parts = [t("inventoryMeasurementTotals", values), t(measurement.stage, values)];
+    if (measurement.attempt > 1) parts.push(t("inventoryMeasurementAttempt", values));
+    detail.textContent = parts.join(" · ");
+  }
   const next = $("inventory-next-entity");
   next.hidden = !job.next_entity || job.cancelling;
   next.textContent = job.next_entity ? t("inventoryNextEntity", { entity: job.next_entity }) : "";
