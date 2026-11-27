@@ -78,3 +78,5 @@ The ⟳ row action remains available during a scan. It moves the entity to the f
 Use ◇ to mark an entity as small. The inventory hides marked entities by default. Use **All entities** or **Only small** to reveal them, and use ◆ to remove the mark. Marks are manual, survive scans and restarts, and affect only inventory visibility.
 
 Use △ to mark an entity as **very large**. These entries remain visible by default and can be isolated with **Only very large**. Use ▲ to clear the mark. Each entity can have one size mark.
+
+After cleanup has finished, use ◎ on an entity to measure and save its baseline. Later refreshes show the change in entry count and estimated size with shared attributes. You can sort the inventory by size growth. Use ⇥ to refresh every entity matching the current search and filters, including those on later pages.

@@ -756,7 +756,7 @@ $("newer-history").addEventListener("click", () => refreshHistory(Math.max(0, hi
 $("older-history").addEventListener("click", () => refreshHistory(historyOffset + 50));
 
 const inventoryModeKeys = { all: "inventoryScanAll", discover: "inventoryDiscover",
-  missing: "inventoryScanMissing", single: "inventoryScanOne" };
+  missing: "inventoryScanMissing", single: "inventoryScanOne", filtered: "inventoryScanFiltered" };
 const inventoryPageSize = 30;
 let inventory;
 let inventoryOffset = 0;
@@ -770,13 +770,17 @@ const updatingMarkedEntities = new Set();
 
 function updateInventoryControls() {
   const disabled = busy || Boolean(active) || refreshingEntities.size > 0;
-  for (const id of ["discover-entities", "scan-missing", "scan-all"]) $(id).disabled = disabled;
+  for (const id of ["discover-entities", "scan-missing", "scan-filtered", "scan-all"]) $(id).disabled = disabled;
   for (const button of $("inventory-table").querySelectorAll("[data-scan-entity]")) {
     const { scanEntity, unmeasured } = button.dataset;
     button.disabled = refreshingEntities.has(scanEntity)
       || (active ? !active.accepts_entities || active.progress?.entity === scanEntity : busy);
     labelIcon(button, t(active?.accepts_entities ? "inventoryPrioritize"
       : unmeasured ? "inventoryFetchOne" : "inventoryScanOne"));
+  }
+  for (const button of $("inventory-table").querySelectorAll("[data-baseline-entity]")) {
+    button.disabled = refreshingEntities.has(button.dataset.baselineEntity)
+      || (active ? !active.accepts_entities : busy);
   }
 }
 
@@ -807,6 +811,26 @@ function renderInventoryProgress() {
   } else bar.removeAttribute("value");
 }
 
+function growthCell(row) {
+  const cell = document.createElement("span");
+  cell.className = "growth-cell";
+  if (row.baseline_measured == null) {
+    cell.append(textElement("span", "—"));
+  } else {
+    const signedBytes = (row.bytes_change > 0 ? "+" : row.bytes_change < 0 ? "−" : "")
+      + bytes(Math.abs(row.bytes_change));
+    const entries = (row.entries_change > 0 ? "+" : "") + num.format(row.entries_change);
+    const delta = textElement("span", t("inventoryGrowthValue", { entries, size: signedBytes }));
+    delta.title = t("inventoryBaselineDate", { date: localDate(row.baseline_measured) });
+    delta.className = row.bytes_change > 0 || row.entries_change > 0 ? "growth-positive" : "";
+    cell.append(delta);
+  }
+  const baseline = iconButton("◎", "inventorySetBaseline", () => refreshInventoryEntity(row.entity, true));
+  baseline.dataset.baselineEntity = row.entity;
+  cell.append(baseline);
+  return cell;
+}
+
 function renderInventory() {
   $("inventory-status").textContent = inventoryError ? t(inventoryError.key, inventoryError.values)
     : inventoryLoadError ? t(inventoryLoadError.key, inventoryLoadError.values)
@@ -817,7 +841,7 @@ function renderInventory() {
   $("inventory-next").hidden = !inventory?.more;
   if (!inventory?.entities.length) $("inventory-table").replaceChildren();
   if (inventory?.entities.length) {
-    table("inventory-table", ["entity", "entries", "logicalSize", "sharedSize", "inventoryMeasured", "historyActions"]
+    table("inventory-table", ["entity", "entries", "logicalSize", "sharedSize", "inventoryMeasured", "inventoryGrowth", "historyActions"]
       .map((key) => t(key)), inventory.entities.map((row) => {
       const actions = document.createElement("div");
       actions.className = "history-actions";
@@ -838,7 +862,7 @@ function renderInventory() {
       actions.append(iconButton("↗", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan, small, large);
       return [entityCell(row.entity), row.entries == null ? "—" : num.format(row.entries),
         row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
-        row.measured == null ? t("inventoryPending") : localDate(row.measured), actions];
+        row.measured == null ? t("inventoryPending") : localDate(row.measured), growthCell(row), actions];
     }));
   } else if (inventory?.total && !inventoryError && !inventoryLoadError && !inventorySummary) {
     $("inventory-status").textContent = t("inventoryNoResults");
@@ -847,10 +871,15 @@ function renderInventory() {
   updateInventoryControls();
 }
 
+function inventoryFilters() {
+  return { search: $("inventory-search").value.trim(), order: $("inventory-order").value || "entity",
+    size: $("inventory-size-filter").value || "regular", pending: $("only-missing").checked };
+}
+
 async function refreshInventory(offset = inventoryOffset) {
   const request = ++inventoryRequest;
-  const params = new URLSearchParams({ search: $("inventory-search").value.trim(), offset,
-    order: $("inventory-order").value || "entity", size: $("inventory-size-filter").value || "regular", pending: $("only-missing").checked ? "1" : "0" });
+  const filters = inventoryFilters();
+  const params = new URLSearchParams({ ...filters, offset, pending: filters.pending ? "1" : "0" });
   try {
     const page = await jsonResponse(await fetch(`./api/inventory?${params}`));
     if (request !== inventoryRequest) return;
@@ -866,13 +895,15 @@ async function refreshInventory(offset = inventoryOffset) {
   renderInventory();
 }
 
-async function scanInventory(mode, entity) {
+async function scanInventory(mode) {
   if (busy || active) return;
   inventoryError = undefined;
   inventorySummary = undefined;
   setBusy(true);
   try {
-    inventorySummary = await run({ operation: "inventory", mode, entities: entity });
+    const payload = { operation: "inventory", mode };
+    if (mode === "filtered") payload.filters = inventoryFilters();
+    inventorySummary = await run(payload);
     if (mode === "discover" && inventorySummary.discovered) {
       $("only-missing").checked = true;
       $("inventory-search").value = "";
@@ -907,14 +938,14 @@ async function toggleSizeMark(row, mark) {
   }
 }
 
-async function refreshInventoryEntity(entity) {
+async function refreshInventoryEntity(entity, baseline = false) {
   if (refreshingEntities.has(entity) || (active ? !active.accepts_entities : busy)) return;
   refreshingEntities.add(entity);
   inventoryError = undefined;
   inventorySummary = undefined;
   updateInventoryControls();
   try {
-    const response = await postJson("./api/inventory/refresh", { entity });
+    const response = await postJson("./api/inventory/refresh", { entity, baseline });
     active = response.active;
     renderActive();
     if (!response.queued) inventorySummary = await waitForJob(response.job);
@@ -967,6 +998,7 @@ $("inventory-pause").addEventListener("click", async () => {
 });
 $("discover-entities").addEventListener("click", () => scanInventory("discover"));
 $("scan-missing").addEventListener("click", () => scanInventory("missing"));
+$("scan-filtered").addEventListener("click", () => scanInventory("filtered"));
 $("scan-all").addEventListener("click", () => scanInventory("all"));
 $("inventory-search").addEventListener("input", inventoryFilterChanged);
 $("inventory-order").addEventListener("change", inventoryFilterChanged);

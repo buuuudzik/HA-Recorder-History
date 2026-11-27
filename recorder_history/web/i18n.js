@@ -184,7 +184,12 @@ const messages = {
     "inventoryEntityMissing": "This entity is no longer in the inventory.",
     "onlyLarge": "Only very large",
     "markLarge": "Mark as very large",
-    "unmarkLarge": "Remove very large mark"
+    "unmarkLarge": "Remove very large mark",
+    "inventoryScanFiltered": "Refresh all entities matching the current filters",
+    "inventoryGrowth": "Change since baseline",
+    "inventoryGrowthValue": "{entries} entries · {size}",
+    "inventoryBaselineDate": "Baseline measured {date}",
+    "inventorySetBaseline": "Measure and save as the post-cleanup baseline"
   },
   "pl": {
     "language": "Język",
@@ -369,6 +374,11 @@ const messages = {
     "inventoryEntityMissing": "Tej encji nie ma już w wykazie.",
     "onlyLarge": "Tylko bardzo duże",
     "markLarge": "Oznacz jako bardzo dużą",
-    "unmarkLarge": "Cofnij oznaczenie bardzo dużej encji"
+    "unmarkLarge": "Cofnij oznaczenie bardzo dużej encji",
+    "inventoryScanFiltered": "Odśwież wszystkie encje z bieżącego filtra",
+    "inventoryGrowth": "Zmiana od pomiaru odniesienia",
+    "inventoryGrowthValue": "{entries} wpisów · {size}",
+    "inventoryBaselineDate": "Pomiar odniesienia ({date})",
+    "inventorySetBaseline": "Zmierz i zapisz jako punkt odniesienia po czyszczeniu"
   }
 };

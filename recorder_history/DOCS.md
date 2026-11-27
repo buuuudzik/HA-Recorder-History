@@ -80,3 +80,5 @@ Ikona ⟳ w wierszu wykazu jest dostępna także podczas skanowania. Po kliknię
 Ikona ◇ pozwala oznaczyć pozycję jako małą. Domyślnie wykaz ukrywa takie encje. Użyj filtra **Wszystkie encje** lub **Tylko małe**, aby je pokazać, a ikoną ◆ cofnąć oznaczenie. Oznaczenie jest ręczne i pozostaje zapisane po odświeżeniu pomiaru oraz po restarcie. Dotyczy widoczności w wykazie.
 
 Ikona △ oznacza encję jako **bardzo dużą**. Te pozycje pozostają widoczne domyślnie i można je wybrać filtrem **Tylko bardzo duże**. Ikona ▲ cofa oznaczenie. Każda encja może mieć jedno oznaczenie wielkości.
+
+Po zakończeniu czyszczenia kliknij ◎ przy encji, aby wykonać pomiar odniesienia. Kolejne odświeżenia pokazują różnicę w liczbie wpisów i szacowanym rozmiarze z uwzględnieniem współdzielonych atrybutów. Wykaz można sortować według wzrostu rozmiaru. Ikona ⇥ odświeża wszystkie pozycje pasujące do bieżącej wyszukiwarki i filtrów, również te z dalszych stron.

@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.8
+
+- Compare entity growth against a saved post-cleanup baseline and refresh all entities in the current filter.
+- Porównywanie wzrostu z pomiarem po czyszczeniu i odświeżanie encji z bieżącego filtra.
+
 ## 0.6.7
 
 - Mark very large entities and filter the inventory to show them.

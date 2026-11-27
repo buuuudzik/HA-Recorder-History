@@ -52,8 +52,8 @@ class Server(ThreadingHTTPServer):
             if self.active_job and not self.active_job[1].done():
                 raise RequestError("jobBusy")
             job = JobControl(secrets.token_urlsafe(24), operation, "token" in payload, self.backend.name,
-                             pausable=operation == "inventory" and payload.get("mode") in ("all", "missing"),
-                             scannable=operation == "inventory" and payload.get("mode") in ("all", "missing", "single"))
+                             pausable=operation == "inventory" and payload.get("mode") in ("all", "missing", "filtered"),
+                             scannable=operation == "inventory" and payload.get("mode") in ("all", "missing", "single", "filtered"))
             self.history.start(job, payload)
             if len(self.jobs) >= 32:
                 del self.jobs[next(iter(self.jobs))]
@@ -62,16 +62,16 @@ class Server(ThreadingHTTPServer):
             self.jobs[job.id] = now, future
             return job.id
 
-    def refresh_entity(self, entity):
-        if not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity):
+    def refresh_entity(self, entity, baseline=False):
+        if not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity) or type(baseline) is not bool:
             raise RequestError("invalidEntities")
         for attempt in range(2):
             with self.lock:
                 job, future = self.active_job or (None, None)
                 if not future or future.done():
-                    job_id = self.submit({"operation": "inventory", "mode": "single", "entities": entity})
+                    job_id = self.submit({"operation": "inventory", "mode": "single", "entities": entity, "baseline": baseline})
                     return {"job": job_id, "queued": False, "active": self.active_job[0].snapshot()}
-                if job.prioritize_entity(entity):
+                if job.prioritize_entity(entity, baseline):
                     return {"job": job.id, "queued": True, "active": job.snapshot()}
                 if attempt or not job.scannable or job.cancelled.is_set():
                     break
@@ -171,15 +171,15 @@ class Handler(BaseHTTPRequestHandler):
         search = params.get("search", [""])[0]
         order = params.get("order", ["entity"])[0]
         size = params.get("size", ["regular"])[0]
-        if (not offset.isascii() or not offset.isdecimal() or len(offset) > 9
-                or len(search) > 255 or order not in ("entity", "entries", "size")
-                or size not in ("regular", "all", "small", "large")):
+        if not offset.isascii() or not offset.isdecimal() or len(offset) > 9:
             self.send_json(400, {"error": "invalidData"})
             return
         try:
             self.send_json(200, self.server.inventory.list(
                 search, params.get("pending") == ["1"], int(offset), order, size
             ))
+        except RequestError as error:
+            self.send_json(400, {"error": str(error)})
         except sqlite3.Error:
             logging.exception("Could not read entity inventory")
             self.send_json(503, {"error": "historyError"})
@@ -269,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if self.path == "/api/inventory/refresh":
-                response = self.server.refresh_entity(payload.get("entity"))
+                response = self.server.refresh_entity(payload.get("entity"), payload.get("baseline", False))
             elif self.path == "/api/inventory/mark":
                 self.server.inventory.set_mark(payload.get("entity"), payload.get("mark"))
                 self.send_json(200, {"mark": payload["mark"]})

@@ -113,6 +113,7 @@
           <div class="history-actions">
             <button id="discover-entities" class="icon-button" type="button" data-tooltip="inventoryDiscover">⌕</button>
             <button id="scan-missing" class="icon-button" type="button" data-tooltip="inventoryScanMissing">▶</button>
+            <button id="scan-filtered" class="icon-button" type="button" data-tooltip="inventoryScanFiltered">⇥</button>
             <button id="scan-all" class="icon-button primary-action" type="button" data-tooltip="inventoryScanAll">
               <span aria-hidden="true">⟳</span><span class="scan-label" data-i18n="scanAllLabel">Analyze all</span>
             </button>
@@ -126,6 +127,7 @@
             <option value="entity" data-i18n="entity">Entity</option>
             <option value="entries" data-i18n="entries">Entries</option>
             <option value="size" data-i18n="logicalSize">Logical size</option>
+            <option value="growth" data-i18n="inventoryGrowth">Growth since baseline</option>
           </select>
           <label class="visually-hidden" for="inventory-size-filter" data-i18n="inventorySizeFilter">Filter by size mark</label>
           <select id="inventory-size-filter">

@@ -6,9 +6,13 @@ import time
 from database import RequestError
 from recorder import ENTITY_ID, report
 
-MODES = ("all", "discover", "missing", "single")
+MODES = ("all", "discover", "missing", "single", "filtered")
 PAGE_SIZE = 30
 MARKS = {"none": 0, "small": 1, "large": 2}
+ORDER_BY = {"entity": "entity", "entries": "entries DESC, entity",
+            "size": "logical_bytes DESC, entity", "growth": "(stored_bytes - baseline_bytes) DESC, entity"}
+SIZE_FILTER = {"regular": " AND size_mark != 1", "all": "", "small": " AND size_mark = 1",
+               "large": " AND size_mark = 2"}
 
 
 class Inventory:
@@ -23,6 +27,7 @@ class Inventory:
                     catalog TEXT NOT NULL, entity TEXT NOT NULL, measured REAL,
                     entries INTEGER, logical_bytes INTEGER, stored_bytes INTEGER,
                     size_mark INTEGER NOT NULL DEFAULT 0,
+                    baseline_measured REAL, baseline_entries INTEGER, baseline_bytes INTEGER,
                     PRIMARY KEY (catalog, entity)
                 ) WITHOUT ROWID
             """)
@@ -32,6 +37,10 @@ class Inventory:
                 db.execute("ALTER TABLE inventory RENAME COLUMN small TO size_mark")
             elif "size_mark" not in columns:
                 db.execute("ALTER TABLE inventory ADD COLUMN size_mark INTEGER NOT NULL DEFAULT 0")
+            for column, data_type in (("baseline_measured", "REAL"), ("baseline_entries", "INTEGER"),
+                                      ("baseline_bytes", "INTEGER")):
+                if column not in columns:
+                    db.execute(f"ALTER TABLE inventory ADD COLUMN {column} {data_type}")
 
     def set_mark(self, entity, mark):
         if (not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity)
@@ -43,23 +52,30 @@ class Inventory:
             if not updated:
                 raise RequestError("inventoryEntityMissing")
 
-    def list(self, search, pending, offset, order, size="regular"):
+    @staticmethod
+    def filter_sql(search, pending, order, size):
+        if (not isinstance(search, str) or len(search) > 255 or type(pending) is not bool
+                or not isinstance(order, str) or order not in ORDER_BY
+                or not isinstance(size, str) or size not in SIZE_FILTER):
+            raise RequestError("invalidData")
         escaped = search.replace("!", "!!").replace("%", "!%").replace("_", "!_")
         condition = "catalog = ? AND entity LIKE ? ESCAPE '!'"
         if pending:
             condition += " AND measured IS NULL"
-        condition += {"regular": " AND size_mark != 1", "all": "", "small": " AND size_mark = 1",
-                      "large": " AND size_mark = 2"}[size]
-        order_by = {"entity": "entity", "entries": "entries DESC, entity",
-                    "size": "logical_bytes DESC, entity"}[order]
+        return condition + SIZE_FILTER[size], f"%{escaped}%", ORDER_BY[order]
+
+    def list(self, search, pending, offset, order, size="regular"):
+        condition, pattern, order_by = self.filter_sql(search, pending, order, size)
         with self.history.connect() as db:
             db.execute("BEGIN")
             rows = db.execute(f"""
                 SELECT entity, measured, entries, logical_bytes, stored_bytes,
+                    baseline_measured, entries - baseline_entries AS entries_change,
+                    stored_bytes - baseline_bytes AS bytes_change,
                     CASE size_mark WHEN 1 THEN 'small' WHEN 2 THEN 'large' ELSE 'none' END AS mark
                 FROM inventory WHERE {condition}
                 ORDER BY {order_by} LIMIT ? OFFSET ?
-            """, (self.key, f"%{escaped}%", PAGE_SIZE + 1, offset)).fetchall()
+            """, (self.key, pattern, PAGE_SIZE + 1, offset)).fetchall()
             totals = db.execute("""
                 SELECT COUNT(*) AS total, COUNT(measured) AS measured,
                     COUNT(CASE WHEN size_mark = 1 THEN 1 END) AS small,
@@ -69,6 +85,18 @@ class Inventory:
         return {"entities": [dict(row) for row in rows[:PAGE_SIZE]], "more": len(rows) > PAGE_SIZE,
                 "total": totals["total"], "pending": totals["total"] - totals["measured"],
                 "small": totals["small"], "large": totals["large"]}
+
+    def filtered_entities(self, filters):
+        if not isinstance(filters, dict):
+            raise RequestError("invalidData")
+        condition, pattern, order_by = self.filter_sql(
+            filters.get("search", ""), filters.get("pending", False),
+            filters.get("order", "entity"), filters.get("size", "regular")
+        )
+        with self.history.connect() as db:
+            return [row["entity"] for row in db.execute(f"""
+                SELECT entity FROM inventory WHERE {condition} ORDER BY {order_by}
+            """, (self.key, pattern))]
 
     def discover(self, control):
         with self.backend.transaction(write=False, control=control, finalize=False) as db:
@@ -89,6 +117,7 @@ class Inventory:
             result = report(db, [], [], [entity], self.backend.byte_cast)
         control.check()
         stored = result["logical_bytes"] - result["shared_reference_bytes"] + result["shared_bytes"]
+        measured = time.time()
         with self.history.connect() as db:
             db.execute("""
                 INSERT INTO inventory (catalog, entity, measured, entries, logical_bytes, stored_bytes)
@@ -96,17 +125,27 @@ class Inventory:
                 ON CONFLICT (catalog, entity) DO UPDATE SET
                     measured = excluded.measured, entries = excluded.entries,
                     logical_bytes = excluded.logical_bytes, stored_bytes = excluded.stored_bytes
-            """, (self.key, entity, time.time(), result["entries"], result["logical_bytes"], stored))
+            """, (self.key, entity, measured, result["entries"], result["logical_bytes"], stored))
+            if control.current_baseline:
+                db.execute("""
+                    UPDATE inventory SET baseline_measured = ?, baseline_entries = ?, baseline_bytes = ?
+                    WHERE catalog = ? AND entity = ?
+                """, (measured, result["entries"], stored, self.key, entity))
 
     def run(self, payload, control):
         mode = payload.get("mode")
-        if mode not in MODES or "token" in payload:
+        baseline = payload.get("baseline", False)
+        if (mode not in MODES or "token" in payload or type(baseline) is not bool
+                or (baseline and mode != "single")):
             raise RequestError("invalidOperation")
         if mode == "single":
             entity = payload.get("entities")
             if not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity):
                 raise RequestError("invalidEntities")
             selected, discovered = [entity], 0
+        elif mode == "filtered":
+            with control.phase("inventoryCollecting"):
+                selected, discovered = self.filtered_entities(payload.get("filters")), 0
         else:
             with control.phase("inventoryDiscovering" if mode == "discover" else "inventoryCollecting"):
                 all_entities, pending, discovered = self.discover(control)
@@ -114,7 +153,7 @@ class Inventory:
         if mode == "discover":
             control.finish()
         else:
-            control.prepare_scan(selected)
+            control.prepare_scan(selected, baseline=baseline)
             with control.phase("inventoryScanning"):
                 while (entity := control.take_entity()) is not None:
                     self.measure(entity, control)

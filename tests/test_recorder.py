@@ -96,9 +96,9 @@ class RecorderTest(unittest.TestCase):
             path = Path(directory) / "inventory.db"
             inventory = Inventory(History(path), backend)
 
-            def start(mode, entity=None):
+            def start(mode, entity=None, **options):
                 job = JobControl("inventory-test", "inventory", False, backend.name)
-                return inventory.run({"mode": mode, "entities": entity}, job)
+                return inventory.run({"mode": mode, "entities": entity, **options}, job)
 
             self.assertEqual(start("discover"), {"scanned": 0, "discovered": 2})
             self.assertEqual(inventory.list("", True, 0, "entity")["pending"], 2)
@@ -143,6 +143,20 @@ class RecorderTest(unittest.TestCase):
             inventory.set_mark("sensor.test", "small")
             self.assertEqual(inventory.list("", False, 0, "entity", "large")["entities"], [])
             inventory.set_mark("sensor.test", "large")
+            self.assertEqual(start("single", "sensor.test", baseline=True)["scanned"], 1)
+            with backend.transaction(write=True) as db:
+                db.execute("INSERT INTO states VALUES (20, 1, 'growth', NULL, 1, 20, NULL, NULL, NULL, NULL)")
+            filtered = {"search": "sensor.", "size": "large", "order": "growth", "pending": False}
+            with patch("inventory.PAGE_SIZE", 1):
+                self.assertEqual(start("filtered", filters=filtered)["scanned"], 1)
+            row = inventory.list("", False, 0, "growth", "large")["entities"][0]
+            self.assertIsNotNone(row["baseline_measured"])
+            self.assertEqual(row["entries_change"], 1)
+            self.assertEqual(row["bytes_change"], 38)
+            with patch("inventory.PAGE_SIZE", 1):
+                self.assertEqual(start("filtered", filters={**filtered, "size": "all"})["scanned"], 2)
+            with backend.transaction(write=True) as db:
+                db.execute("DELETE FROM states WHERE state_id = 20")
             with patch("inventory.PAGE_SIZE", 1):
                 self.assertTrue(inventory.list("", False, 0, "size")["more"])
                 self.assertEqual(inventory.list("", False, 1, "size")["entities"][0]["entity"], "sensor.other")

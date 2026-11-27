@@ -37,6 +37,7 @@ class JobControl:
         self.scan_started = False
         self.pending_entities = OrderedDict()
         self.current_entity = None
+        self.current_baseline = False
         self.entities_done = 0
         self.next_entity = None
 
@@ -89,22 +90,22 @@ class JobControl:
             total = self.entities_done + len(self.pending_entities) + (self.current_entity is not None)
             self.progress = (self.entities_done, total, self.current_entity) if total else None
 
-    def prioritize_entity(self, entity):
+    def prioritize_entity(self, entity, baseline=False):
         with self.condition:
             if not self.scannable or not self.cancellable or self.cancelled.is_set():
                 return False
-            if entity != self.current_entity:
-                self.pending_entities[entity] = None
+            if entity != self.current_entity or (baseline and not self.current_baseline):
+                self.pending_entities[entity] = baseline or self.pending_entities.get(entity, False)
                 self.pending_entities.move_to_end(entity, last=False)
                 self._update_progress()
             return True
 
-    def prepare_scan(self, entities):
+    def prepare_scan(self, entities, baseline=False):
         with self.condition:
             self.check()
             self.scan_started = True
             for entity in entities:
-                self.pending_entities.setdefault(entity, None)
+                self.pending_entities[entity] = baseline or self.pending_entities.get(entity, False)
             self._update_progress()
 
     def take_entity(self):
@@ -119,7 +120,7 @@ class JobControl:
             if not self.pending_entities:
                 self._finish()
                 return None
-            self.current_entity, _ = self.pending_entities.popitem(last=False)
+            self.current_entity, self.current_baseline = self.pending_entities.popitem(last=False)
             self._update_progress()
             return self.current_entity
 
@@ -127,6 +128,7 @@ class JobControl:
         with self.condition:
             self.entities_done += 1
             self.current_entity = None
+            self.current_baseline = False
             self._update_progress()
 
     def _finish(self):
