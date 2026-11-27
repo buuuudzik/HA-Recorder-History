@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.5.2
+
+- Copy entity IDs from results and entity history.
+- Kopiowanie identyfikatorów encji z wyników i historii encji.
+
 ## 0.5.1
 
 - Show completed operation durations, repeat an entity purge from history, and flag affected older results.

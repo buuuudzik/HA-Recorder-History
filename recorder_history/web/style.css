@@ -56,3 +56,44 @@ dialog::backdrop { background: #06171999; }
 .section-heading { justify-content: space-between; margin-bottom: .65rem; }
 .section-heading button, .history-actions button { margin: 0; }
 #history-scope { overflow-wrap: anywhere; }
+
+.copy-entity {
+  display: inline-grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  margin: 0 0 0 .3rem;
+  padding: 0;
+  vertical-align: middle;
+  background: transparent;
+  color: var(--ink);
+}
+.copy-entity:hover { background: var(--background); }
+.copy-entity span {
+  position: relative;
+  width: .6rem;
+  height: .72rem;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+}
+.copy-entity span::before {
+  position: absolute;
+  inset: -4px 2px 2px -4px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  content: "";
+}
+.copy-entity[data-feedback] span { display: none; }
+.copy-entity[data-feedback]::after { content: attr(data-feedback); font-size: .9rem; }
+.visually-hidden, .clipboard-buffer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

@@ -130,6 +130,61 @@ function textElement(tag, text) {
   return element;
 }
 
+async function copyEntityId(entity) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(entity);
+      return true;
+    } catch {
+      // An ingress iframe can restrict the Clipboard API even on HTTPS.
+    }
+  }
+  const previousFocus = document.activeElement;
+  const field = document.createElement("textarea");
+  field.value = entity;
+  field.readOnly = true;
+  field.className = "clipboard-buffer";
+  document.body.append(field);
+  try {
+    field.select();
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    previousFocus?.focus({ preventScroll: true });
+  }
+}
+
+function copyEntityButton(entity) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "copy-entity";
+  button.title = t("copyEntity", { entity });
+  button.setAttribute("aria-label", button.title);
+  button.append(textElement("span", ""));
+  let reset;
+  button.addEventListener("click", async () => {
+    const copied = await copyEntityId(entity);
+    const message = t(copied ? "entityCopied" : "entityCopyFailed", { entity });
+    $("clipboard-status").textContent = message;
+    button.dataset.feedback = copied ? "✓" : "!";
+    button.title = message;
+    clearTimeout(reset);
+    reset = setTimeout(() => {
+      delete button.dataset.feedback;
+      button.title = t("copyEntity", { entity });
+    }, 1800);
+  });
+  return button;
+}
+
+function entityCell(entity) {
+  const cell = textElement("span", entity);
+  cell.append(copyEntityButton(entity));
+  return cell;
+}
+
 function table(id, labels, rows) {
   const node = document.createElement("table");
   const heading = node.createTHead().insertRow();
@@ -185,16 +240,16 @@ function render({ payload, result, cleanup, archived = false }) {
     metrics([[t("entries"), num.format(result.entries)], [t("logicalSize"), bytes(result.logical_bytes)],
       [t("sharedSize"), bytes(result.logical_bytes - result.shared_reference_bytes + result.shared_bytes)]]);
     table("table", [t("entity"), t("entries"), t("logicalSize")],
-      result.entities.map((row) => [row.entity, num.format(row.entries), bytes(row.logical_bytes)]));
+      result.entities.map((row) => [entityCell(row.entity), num.format(row.entries), bytes(row.logical_bytes)]));
   } else {
     metrics([[t("entriesInRange"), num.format(result.entries)], [t("toDelete"), num.format(result.candidates)],
       [t("historyShare"), `${pct.format(result.percent)}%`], [t("rowSize"), bytes(result.bytes)]]);
     table("table", [t("entity"), t("entries"), t("toDelete"), t("historyShare"), t("rowSize")],
-      result.entities.map((row) => [row.entity, num.format(row.entries), num.format(row.candidates),
+      result.entities.map((row) => [entityCell(row.entity), num.format(row.entries), num.format(row.candidates),
         `${pct.format(row.entries ? 100 * row.candidates / row.entries : 0)}%`, bytes(row.bytes)]));
     if (result.sample.length) {
       table("sample", [t("sampleEntity"), t("state"), t("recordedAt")],
-        result.sample.map((row) => [row.entity, row.state,
+        result.sample.map((row) => [entityCell(row.entity), row.state,
           row.ts === null ? "—" : new Date(row.ts * 1000).toLocaleString(language)]));
     }
     $("delete").hidden = !cleanup || !result.candidates;
@@ -386,6 +441,7 @@ function historyButton(key, action, className) {
 function renderHistory() {
   const entity = showAllHistory ? undefined : enteredEntity;
   $("history-title").textContent = entity ? t("entityHistoryTitle", { entity }) : t("historyTitle");
+  if (entity) $("history-title").append(copyEntityButton(entity));
   $("toggle-history-filter").hidden = !enteredEntity;
   $("toggle-history-filter").textContent = t(showAllHistory ? "showEntityHistory" : "showAllHistory");
   $("history-status").textContent = historyError ? t(historyError)

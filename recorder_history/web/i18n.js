@@ -130,7 +130,10 @@ const messages = {
     "submissionDuration": "Submission time ({duration})",
     "possiblyStale": "Possibly outdated",
     "historyStaleNote": "A later cleanup may have changed this result.",
-    "repeatPurge": "Prepare a new deletion"
+    "repeatPurge": "Prepare a new deletion",
+    "copyEntity": "Copy entity ID {entity}",
+    "entityCopied": "Copied {entity}",
+    "entityCopyFailed": "Could not copy {entity}. Select and copy the ID manually."
   },
   "pl": {
     "language": "Język",
@@ -261,6 +264,9 @@ const messages = {
     "submissionDuration": "Czas wysyłania ({duration})",
     "possiblyStale": "Prawdopodobnie nieaktualne",
     "historyStaleNote": "Późniejsze czyszczenie mogło zmienić ten wynik.",
-    "repeatPurge": "Przygotuj ponowne usunięcie"
+    "repeatPurge": "Przygotuj ponowne usunięcie",
+    "copyEntity": "Kopiuj identyfikator encji {entity}",
+    "entityCopied": "Skopiowano {entity}",
+    "entityCopyFailed": "Nie udało się skopiować {entity}. Zaznacz identyfikator i skopiuj go ręcznie."
   }
 };
