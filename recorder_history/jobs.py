@@ -34,6 +34,7 @@ class JobControl:
         self.stage = "starting"
         self.progress = None
         self.analysis_progress = None
+        self.analysis_sample = None
         self.scannable = scannable or pausable
         self.scan_started = False
         self.pending_entities = OrderedDict()
@@ -174,6 +175,7 @@ class JobControl:
                 "next_entity": self.next_entity,
                 "measurement": self.measurement,
                 "analysis_progress": self.analysis_progress,
+                "analysis_sample": self.analysis_sample,
                 "pausable": self.pausable and self.cancellable and not self.cancelled.is_set(),
                 "pause_state": self.pause_state,
                 "progress": dict(zip(("done", "total", "entity"), progress)) if progress else None}

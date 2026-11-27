@@ -373,6 +373,19 @@ function renderDuration(id, duration, queued = false) {
   }
 }
 
+function renderSampleTable(id, sample, operation) {
+  table(id, [t("sampleEntity"), t("state"), t("recordedAt"), t("sampleDecision")],
+    sample.map((row) => {
+      // Older saved previews include only rows selected for deletion.
+      const candidate = row.candidate ?? true;
+      const label = candidate ? (operation === "simplify" ? "sampleDuplicate" : "toDelete") : "sampleKeep";
+      const decision = textElement("span", t(label));
+      decision.className = candidate ? "sample-decision sample-candidate" : "sample-decision";
+      return [entityCell(row.entity), row.state,
+        row.ts === null ? "—" : new Date(row.ts * 1000).toLocaleString(language), decision];
+    }));
+}
+
 function render({ payload, result, cleanup, archived = false }) {
   const isReport = payload.operation === "report";
   $("result-title").textContent = isReport ? t("historyReport") : t("deletePreview");
@@ -397,16 +410,7 @@ function render({ payload, result, cleanup, archived = false }) {
         `${pct.format(row.entries ? 100 * row.candidates / row.entries : 0)}%`, bytes(row.bytes)]));
     if (sample.length) {
       $("sample-title").textContent = t("sampleTitle", { entries: sample.length });
-      table("sample", [t("sampleEntity"), t("state"), t("recordedAt"), t("sampleDecision")],
-        sample.map((row) => {
-          // Older saved previews include only rows selected for deletion.
-          const candidate = row.candidate ?? true;
-          const label = candidate ? (payload.operation === "simplify" ? "sampleDuplicate" : "toDelete") : "sampleKeep";
-          const decision = textElement("span", t(label));
-          decision.className = candidate ? "sample-decision sample-candidate" : "sample-decision";
-          return [entityCell(row.entity), row.state,
-            row.ts === null ? "—" : new Date(row.ts * 1000).toLocaleString(language), decision];
-        }));
+      renderSampleTable("sample", sample, payload.operation);
     }
     $("delete").hidden = !cleanup || !result.candidates;
     $("cleanup-note").textContent = cleanup
@@ -592,6 +596,8 @@ function localDate(timestamp) {
   return new Date(timestamp * 1000).toLocaleString(language);
 }
 
+let liveSampleKey;
+
 function renderActive() {
   const analysisActive = active && !["inventory", "repack"].includes(active.operation);
   $("active-section").hidden = !activeError && !analysisActive;
@@ -612,6 +618,19 @@ function renderActive() {
       ...scan, size: bytes(scan.bytes),
       share: pct.format(scan.entries ? 100 * scan.candidates / scan.entries : 0),
     });
+  }
+  const sample = active?.analysis_sample;
+  $("live-sample").hidden = !sample?.length || active.cancelling;
+  if ($("live-sample").hidden) {
+    liveSampleKey = undefined;
+    $("live-sample-table").replaceChildren();
+  } else {
+    const key = `${active.id}:${sample.length}:${language}`;
+    if (key !== liveSampleKey) {
+      liveSampleKey = key;
+      $("live-sample-title").textContent = t("liveSampleTitle", { entries: sample.length });
+      renderSampleTable("live-sample-table", sample, active.operation);
+    }
   }
   if (!active) {
     $("active-description").textContent = "";

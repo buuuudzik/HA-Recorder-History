@@ -30,6 +30,7 @@ ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 ENTITY_PATTERN = re.compile(r"[a-z0-9_.*?]+")
 MAX_ENTITIES = 500
 PREVIEW_LIMIT = 100
+LIVE_PREVIEW_MINIMUM = 10
 DELETE_BATCH_SIZE = 100
 
 
@@ -284,12 +285,21 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
                             sample.append(entry)
                         if not sample_has_candidate:
                             context.append(entry)
-                if control and time.monotonic() >= next_update:
-                    control.analysis_progress = {
-                        "entity": entity, "entries": completed_entries + total,
-                        "candidates": completed_candidates + count, "bytes": completed_bytes + estimated,
-                    }
-                    next_update = time.monotonic() + 0.5
+                if control:
+                    publish_sample = (operation == "simplify" and sample_has_candidate
+                                      and len(sample) >= LIVE_PREVIEW_MINIMUM)
+                    now = time.monotonic()
+                    sample_size = len(control.analysis_sample or ())
+                    sample_ready = publish_sample and sample_size == 0
+                    sample_complete = publish_sample and sample_size < len(sample) == PREVIEW_LIMIT
+                    if now >= next_update or sample_ready or sample_complete:
+                        control.analysis_progress = {
+                            "entity": entity, "entries": completed_entries + total,
+                            "candidates": completed_candidates + count, "bytes": completed_bytes + estimated,
+                        }
+                        if publish_sample and len(sample) != sample_size:
+                            control.analysis_sample = sample.copy()
+                        next_update = now + 0.5
                 row = following
         completed_entries += total
         completed_candidates += count
@@ -299,6 +309,8 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
                 "entity": entity, "entries": completed_entries,
                 "candidates": completed_candidates, "bytes": completed_bytes,
             }
+            if control.analysis_sample is not None:
+                control.analysis_sample = sample.copy()
         counts.append({"entity": entity, "entries": total, "candidates": count, "bytes": estimated})
     return {"entries": completed_entries, "candidates": completed_candidates,
             "percent": 100 * completed_candidates / completed_entries if completed_entries else 0,

@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.8.7
+
+- Show the duplicate preview during analysis once it contains a duplicate and at least ten entries.
+
 ## 0.8.6
 
 - Show live scan counts, candidate share, and estimated reclaimable bytes during duplicate and state removal previews.
