@@ -5,7 +5,7 @@ import logging
 import time
 
 from database import DatabaseConnectionLost, RequestError
-from recorder import ENTITY_ID, report
+from recorder import ENTITY_ID, measure_entity
 
 MODES = ("all", "discover", "missing", "single", "filtered")
 PAGE_SIZE = 30
@@ -143,7 +143,7 @@ class Inventory:
             started = time.monotonic()
             try:
                 with self.backend.transaction(write=False, control=control, finalize=False) as db:
-                    result = report(db, [], [], [entity], self.backend.byte_cast)
+                    result = measure_entity(db, entity, self.backend.byte_cast, control)
                 break
             except DatabaseConnectionLost as error:
                 logging.warning("Job %s: inventory measurement for %s lost its connection after %.1fs "
@@ -152,7 +152,7 @@ class Inventory:
                 if attempt == 2:
                     raise
         control.check()
-        stored = result["logical_bytes"] - result["shared_reference_bytes"] + result["shared_bytes"]
+        stored = result["stored_bytes"]
         measured = time.time()
         with self.history.connect() as db:
             db.execute("""

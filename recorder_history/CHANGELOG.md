@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.8.3
+
+- Measure inventory entities in batches ordered by timestamp and state ID and count shared attributes once across batches.
+
 ## 0.8.2
 
 - Allow more time for MariaDB read-only analyses, retry an interrupted inventory measurement once, and log the affected entity.

@@ -114,6 +114,60 @@ def report(db, conditions, params, entities, byte_cast):
             "shared_reference_bytes": referenced}
 
 
+def measure_entity(db, entity, byte_cast, control, batch_size=10_000):
+    metadata, _ = db.execute("SELECT metadata_id FROM states_meta WHERE entity_id = ?", (entity,))
+    result = dict(entries=0, logical_bytes=0, stored_bytes=0)
+    if not metadata:
+        return result
+
+    metadata_id = metadata[0]["metadata_id"]
+    state_bytes = STATE_BYTES.format(byte_cast=byte_cast)
+    attr_bytes = ATTR_BYTES.format(byte_cast=byte_cast)
+    seen_attributes = set()
+    # The Recorder index orders each entity by timestamp, with the primary
+    # key breaking ties. Scan legacy NULL timestamps as a separate range.
+    for timestamp_range in ("IS NULL", "IS NOT NULL"):
+        last = None
+        while True:
+            control.check()
+            after = ""
+            params = [metadata_id]
+            if last is not None:
+                if last["last_updated_ts"] is None:
+                    after = "AND s.state_id > ?"
+                    params.append(last["state_id"])
+                else:
+                    timestamp = last["last_updated_ts"]
+                    after = "AND s.last_updated_ts >= ? AND (s.last_updated_ts > ? OR s.state_id > ?)"
+                    params.extend((timestamp, timestamp, last["state_id"]))
+            rows, _ = db.execute(f"""
+                SELECT batch.state_id, batch.last_updated_ts, batch.state_bytes,
+                       a.attributes_id, {attr_bytes} AS attr_bytes
+                FROM (
+                    SELECT s.state_id, s.last_updated_ts, s.attributes_id, {state_bytes} AS state_bytes
+                    FROM states s
+                    WHERE s.metadata_id = ? AND s.last_updated_ts {timestamp_range} {after}
+                    ORDER BY s.last_updated_ts, s.state_id
+                    LIMIT ?
+                ) AS batch
+                LEFT JOIN state_attributes a ON a.attributes_id = batch.attributes_id
+                ORDER BY batch.last_updated_ts, batch.state_id
+            """, [*params, batch_size])
+            for row in rows:
+                state_size, attr_size = row["state_bytes"], row["attr_bytes"]
+                result["logical_bytes"] += state_size + attr_size
+                result["stored_bytes"] += state_size
+                attr_id = row["attributes_id"]
+                if attr_id is not None and attr_id not in seen_attributes:
+                    seen_attributes.add(attr_id)
+                    result["stored_bytes"] += attr_size
+            result["entries"] += len(rows)
+            if len(rows) < batch_size:
+                break
+            last = rows[-1]
+    return result
+
+
 def number(value):
     if value is None or len(value) > 255:
         return None

@@ -17,7 +17,7 @@ from ha_recorder import queue_purge, queue_repack
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import RESERVE_BYTES, Repack, sensor_free_bytes
-from recorder import expand_entities, report, run
+from recorder import expand_entities, measure_entity, report, run
 
 DDL = (
     "CREATE TABLE states_meta (metadata_id INTEGER PRIMARY KEY, entity_id VARCHAR(255) NOT NULL UNIQUE)",
@@ -157,13 +157,13 @@ class RecorderTest(unittest.TestCase):
             job = JobControl("retry-test", "inventory", False, backend.name)
             attempts = []
 
-            def interrupted_once(db, conditions, params, entities, byte_cast):
-                attempts.append(entities[0])
+            def interrupted_once(db, entity, byte_cast, control):
+                attempts.append(entity)
                 if len(attempts) == 2:
                     raise DatabaseConnectionLost("MariaDB: 2013")
-                return report(db, conditions, params, entities, byte_cast)
+                return measure_entity(db, entity, byte_cast, control)
 
-            with patch("inventory.report", interrupted_once), self.assertLogs(level="WARNING") as logs:
+            with patch("inventory.measure_entity", interrupted_once), self.assertLogs(level="WARNING") as logs:
                 result = inventory.run({"mode": "all"}, job)
             self.assertEqual(attempts, ["sensor.other", "sensor.test", "sensor.test"])
             self.assertEqual(result["scanned"], 2)
@@ -182,6 +182,22 @@ class RecorderTest(unittest.TestCase):
             def start(mode, entity=None, **options):
                 job = JobControl("inventory-test", "inventory", False, backend.name)
                 return inventory.run({"mode": mode, "entities": entity, **options}, job)
+
+            control = JobControl("batch-test", "inventory", False, backend.name)
+            with backend.transaction(write=True) as db:
+                db.execute("UPDATE states SET last_updated_ts = NULL WHERE state_id IN (1, 2)")
+                db.execute("UPDATE states SET last_updated_ts = 3.125 WHERE state_id BETWEEN 3 AND 6")
+                expected = report(db, [], [], ["sensor.test"], backend.byte_cast)
+                expected_sizes = {
+                    "entries": expected["entries"],
+                    "logical_bytes": expected["logical_bytes"],
+                    "stored_bytes": (expected["logical_bytes"] - expected["shared_reference_bytes"]
+                                     + expected["shared_bytes"]),
+                }
+                for batch_size in (1, 3, 4):
+                    self.assertEqual(measure_entity(db, "sensor.test", backend.byte_cast, control, batch_size),
+                                     expected_sizes)
+                db.execute("UPDATE states SET last_updated_ts = state_id WHERE state_id BETWEEN 1 AND 6")
 
             self.assertEqual(start("discover"), {"scanned": 0, "discovered": 2})
             summary = inventory.summary()
