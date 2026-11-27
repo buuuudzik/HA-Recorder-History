@@ -7,6 +7,49 @@ const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 let language;
 let num;
 let pct;
+const iconPaths = {
+  search: "M21 21l-4.4-4.4 M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
+  refresh: "M20 7v5h-5 M4 17v-5h5 M5.6 8a7 7 0 0 1 11.8-2L20 9 M4 15l2.6 3A7 7 0 0 0 18.4 16",
+  filter: "M3 5h18l-7 8v5l-4 2v-7L3 5Z",
+  expandList: "M5 4v9a3 3 0 0 0 3 3h11 M15 12l4 4-4 4",
+  close: "M6 6l12 12 M18 6 6 18",
+  play: "M8 5l12 7-12 7V5Z",
+  pause: "M9 5H6v14h3z M18 5h-3v14h3z",
+  left: "M15 5l-7 7 7 7",
+  right: "M9 5l7 7-7 7",
+  open: "M13 5h6v6 M19 5l-8 8 M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5",
+  trash: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10v7 M14 10v7",
+  target: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M12 11v2",
+  shrink: "M4 4l6 6 M5 10h5V5 M20 20l-6-6 M14 19v-5h5",
+  grow: "M10 14l-6 6 M4 15v5h5 M14 10l6-6 M15 4h5v5",
+  copy: "M8 8h12v12H8z M4 15V4h11",
+};
+
+function drawIcon(name) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  const path = document.createElementNS(namespace, "path");
+  svg.classList.add("action-icon");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", iconPaths[name]);
+  svg.append(path);
+  return svg;
+}
+
+function setButtonIcon(button, name) {
+  if (button.dataset.renderedIcon === name) return;
+  const existing = button.querySelector(".action-icon");
+  if (existing) existing.remove();
+  button.prepend(drawIcon(name));
+  button.dataset.renderedIcon = name;
+}
+
 let view;
 let currentTab = "analysis";
 let status;
@@ -205,7 +248,7 @@ function copyEntityButton(entity) {
   button.className = "copy-entity";
   button.title = t("copyEntity", { entity });
   button.setAttribute("aria-label", button.title);
-  button.append(textElement("span", ""));
+  setButtonIcon(button, "copy");
   let reset;
   button.addEventListener("click", async () => {
     const copied = await copyEntityId(entity);
@@ -580,8 +623,9 @@ function labelIcon(button, label) {
   button.setAttribute("aria-label", label);
 }
 
-function iconButton(symbol, key, action, danger = false) {
-  const button = textElement("button", symbol);
+function iconButton(icon, key, action, danger = false) {
+  const button = document.createElement("button");
+  setButtonIcon(button, icon);
   button.type = "button";
   button.className = danger ? "icon-button danger" : "icon-button";
   labelIcon(button, t(key));
@@ -606,9 +650,9 @@ function renderHistory() {
       history.map((entry) => {
         const actions = document.createElement("div");
         actions.className = "history-actions";
-        actions.append(iconButton("↗", "historyOpen", () => openHistory(entry.id)));
+        actions.append(iconButton("open", "historyOpen", () => openHistory(entry.id)));
         if (entry.status !== "running") {
-          actions.append(iconButton("×", "historyDelete", (button) => removeHistory(entry.id, button), true));
+          actions.append(iconButton("trash", "historyDelete", (button) => removeHistory(entry.id, button), true));
         }
         const state = document.createElement("div");
         state.append(textElement("div", t(statusKeys[entry.status])));
@@ -801,7 +845,7 @@ function renderInventoryProgress() {
   next.textContent = job.next_entity ? t("inventoryNextEntity", { entity: job.next_entity }) : "";
   pause.hidden = !job.pausable;
   pause.disabled = changingPause || cancelling;
-  pause.textContent = resume ? "▶" : "Ⅱ";
+  setButtonIcon(pause, resume ? "play" : "pause");
   labelIcon(pause, t(resume ? "resumeInventory" : "pauseInventory"));
   $("inventory-cancel").disabled = !job.cancellable || cancelling;
   const bar = $("inventory-progress-bar");
@@ -825,7 +869,7 @@ function growthCell(row) {
     delta.className = row.bytes_change > 0 || row.entries_change > 0 ? "growth-positive" : "";
     cell.append(delta);
   }
-  const baseline = iconButton("◎", "inventorySetBaseline", () => refreshInventoryEntity(row.entity, true));
+  const baseline = iconButton("target", "inventorySetBaseline", () => refreshInventoryEntity(row.entity, true));
   baseline.dataset.baselineEntity = row.entity;
   cell.append(baseline);
   return cell;
@@ -845,21 +889,21 @@ function renderInventory() {
       .map((key) => t(key)), inventory.entities.map((row) => {
       const actions = document.createElement("div");
       actions.className = "history-actions";
-      const scan = iconButton("⟳", "inventoryScanOne", () => refreshInventoryEntity(row.entity));
+      const scan = iconButton("refresh", "inventoryScanOne", () => refreshInventoryEntity(row.entity));
       scan.dataset.scanEntity = row.entity;
       if (row.measured == null) scan.dataset.unmeasured = "true";
       const marking = updatingMarkedEntities.has(row.entity);
       const isSmall = row.mark === "small";
       const isLarge = row.mark === "large";
-      const small = iconButton(isSmall ? "◆" : "◇", isSmall ? "unmarkSmall" : "markSmall",
+      const small = iconButton("shrink", isSmall ? "unmarkSmall" : "markSmall",
         () => toggleSizeMark(row, "small"));
-      const large = iconButton(isLarge ? "▲" : "△", isLarge ? "unmarkLarge" : "markLarge",
+      const large = iconButton("grow", isLarge ? "unmarkLarge" : "markLarge",
         () => toggleSizeMark(row, "large"));
       for (const [button, selected] of [[small, isSmall], [large, isLarge]]) {
         button.setAttribute("aria-pressed", String(selected));
         button.disabled = marking;
       }
-      actions.append(iconButton("↗", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan, small, large);
+      actions.append(iconButton("open", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan, small, large);
       return [entityCell(row.entity), row.entries == null ? "—" : num.format(row.entries),
         row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
         row.measured == null ? t("inventoryPending") : localDate(row.measured), growthCell(row), actions];
@@ -1007,6 +1051,7 @@ $("only-missing").addEventListener("change", inventoryFilterChanged);
 $("inventory-previous").addEventListener("click", () => refreshInventory(Math.max(0, inventoryOffset - inventoryPageSize)));
 $("inventory-next").addEventListener("click", () => refreshInventory(inventoryOffset + inventoryPageSize));
 
+for (const button of document.querySelectorAll("[data-icon]")) setButtonIcon(button, button.dataset.icon);
 applyLanguage(savedLanguage());
 try {
   const lastTab = sessionStorage.getItem("recorderHistory.tab");

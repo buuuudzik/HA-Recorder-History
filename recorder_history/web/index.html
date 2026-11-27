@@ -42,7 +42,7 @@
               <h2 id="scope-title" data-i18n="scope">History range</h2>
               <div class="field-heading">
                 <label for="entities" data-i18n="entityIds">Entity IDs</label>
-                <button id="expand-entities" class="icon-button" type="button" data-tooltip="expandEntities" disabled>↳</button>
+                <button id="expand-entities" class="icon-button" type="button" data-tooltip="expandEntities" disabled data-icon="expandList"></button>
               </div>
               <textarea id="entities" rows="2" placeholder="sensor.temperature&#10;sensor.humidity"></textarea>
               <p class="hint" data-i18n="entitiesHint">Separate IDs or patterns with commas or new lines. For example, sensor.ble_rssi_*. Leave blank to report on all entities.</p>
@@ -82,7 +82,7 @@
           <section id="active-section" aria-labelledby="active-title" hidden>
             <div class="section-heading">
               <h2 id="active-title" data-i18n="activeTitle">Active operation</h2>
-              <button id="cancel-job" class="icon-button danger" type="button" data-tooltip="cancelJob">✕</button>
+              <button id="cancel-job" class="icon-button danger" type="button" data-tooltip="cancelJob" data-icon="close"></button>
             </div>
             <p id="active-description" role="status"></p>
             <p id="active-time" class="hint"></p>
@@ -111,10 +111,10 @@
         <div class="section-heading">
           <h2 id="inventory-title" data-i18n="inventoryTitle">Entity inventory</h2>
           <div class="history-actions">
-            <button id="discover-entities" class="icon-button" type="button" data-tooltip="inventoryDiscover">⌕</button>
-            <button id="scan-missing" class="icon-button" type="button" data-tooltip="inventoryScanMissing">▶</button>
-            <button id="scan-filtered" class="icon-button" type="button" data-tooltip="inventoryScanFiltered">⇥</button>
-            <button id="scan-all" class="icon-button primary-action" type="button" data-tooltip="inventoryScanAll">
+            <button id="discover-entities" class="icon-button" type="button" data-tooltip="inventoryDiscover" data-icon="search"></button>
+            <button id="scan-missing" class="icon-button" type="button" data-tooltip="inventoryScanMissing" data-icon="play"></button>
+            <button id="scan-filtered" class="icon-button" type="button" data-tooltip="inventoryScanFiltered" data-icon="filter"></button>
+            <button id="scan-all" class="icon-button primary-action" type="button" data-tooltip="inventoryScanAll" data-icon="refresh">
               <span aria-hidden="true">⟳</span><span class="scan-label" data-i18n="scanAllLabel">Analyze all</span>
             </button>
           </div>
@@ -142,8 +142,8 @@
           <div class="field-heading">
             <p id="inventory-progress-label" class="hint"></p>
             <div class="history-actions">
-              <button id="inventory-pause" class="icon-button" type="button" data-tooltip="pauseInventory" hidden>Ⅱ</button>
-              <button id="inventory-cancel" class="icon-button danger" type="button" data-tooltip="cancelJob">✕</button>
+              <button id="inventory-pause" class="icon-button" type="button" data-tooltip="pauseInventory" hidden data-icon="pause"></button>
+              <button id="inventory-cancel" class="icon-button danger" type="button" data-tooltip="cancelJob" data-icon="close"></button>
             </div>
           </div>
           <p id="inventory-next-entity" class="hint" hidden></p>
@@ -152,8 +152,8 @@
         <p id="inventory-status" class="hint" role="status"></p>
         <div id="inventory-table" class="table-scroll" tabindex="0" role="region" data-aria-label="inventoryTitle"></div>
         <div class="actions">
-          <button id="inventory-previous" class="icon-button" type="button" data-tooltip="previousPage" hidden>‹</button>
-          <button id="inventory-next" class="icon-button" type="button" data-tooltip="nextPage" hidden>›</button>
+          <button id="inventory-previous" class="icon-button" type="button" data-tooltip="previousPage" hidden data-icon="left"></button>
+          <button id="inventory-next" class="icon-button" type="button" data-tooltip="nextPage" hidden data-icon="right"></button>
         </div>
       </section>
     </div>
@@ -163,14 +163,14 @@
           <h2 id="history-title" data-i18n="historyTitle">Operation history</h2>
           <div class="history-actions">
             <button id="toggle-history-filter" type="button" hidden>Show all operations</button>
-            <button id="refresh-history" class="icon-button" type="button" data-tooltip="refreshHistory">⟳</button>
+            <button id="refresh-history" class="icon-button" type="button" data-tooltip="refreshHistory" data-icon="refresh"></button>
           </div>
         </div>
         <p id="history-status" role="status"></p>
         <div id="history-table" class="table-scroll" tabindex="0" role="region" data-aria-label="historyTitle"></div>
         <div class="actions">
-          <button id="newer-history" class="icon-button" type="button" data-tooltip="newerHistory" hidden>‹</button>
-          <button id="older-history" class="icon-button" type="button" data-tooltip="olderHistory" hidden>›</button>
+          <button id="newer-history" class="icon-button" type="button" data-tooltip="newerHistory" hidden data-icon="left"></button>
+          <button id="older-history" class="icon-button" type="button" data-tooltip="olderHistory" hidden data-icon="right"></button>
         </div>
         <div id="history-detail" hidden>
           <h3 id="history-detail-title" tabindex="-1"></h3>

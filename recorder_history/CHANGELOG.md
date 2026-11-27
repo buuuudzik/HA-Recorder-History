@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.9
+
+- Replace ambiguous dashboard symbols with consistent action icons.
+- Czytelniejsze ikony działań w całym panelu.
+
 ## 0.6.8
 
 - Compare entity growth against a saved post-cleanup baseline and refresh all entities in the current filter.

@@ -67,18 +67,18 @@ Po ukończeniu operacji panel pokazuje jej czas trwania. Dla czyszczenia zlecane
 
 ## Wykaz encji
 
-- **Przeanalizuj całą historię** (⟳) zapisuje pomiar każdej encji po kolei. W trakcie widać postęp i aktualną encję. Jeśli przerwiesz zadanie, gotowe pomiary zostaną w wykazie.
-- **Znajdź nowe encje** (⌕) dodaje pozycje wykryte w Recorderze bez skanowania ich historii. **Przeanalizuj encje bez pomiaru** (▶) uzupełnia brakujące wyniki.
-- Wykaz można przeszukać, posortować po liczbie wpisów lub rozmiarze i ograniczyć do encji bez pomiaru. Ikona ⟳ przy encji odświeża jej pomiar, a ↗ wpisuje ją w formularzu, skąd można uruchomić szczegółowy raport lub analizę.
+- **Przeanalizuj całą historię** zapisuje pomiar każdej encji po kolei. W trakcie widać postęp i aktualną encję. Jeśli przerwiesz zadanie, gotowe pomiary zostaną w wykazie.
+- **Znajdź nowe encje** dodaje pozycje wykryte w Recorderze bez skanowania ich historii. **Przeanalizuj encje bez pomiaru** uzupełnia brakujące wyniki.
+- Wykaz można przeszukać, posortować po liczbie wpisów lub rozmiarze i ograniczyć do encji bez pomiaru. Przycisk **Odśwież dane tej encji** powtarza pomiar, a **Wybierz tę encję w formularzu raportu** wpisuje ją w formularzu, skąd można uruchomić szczegółowy raport lub analizę.
 
 Pomiar zawiera liczbę wpisów, rozmiar logiczny, rozmiar z uwzględnieniem współdzielonych atrybutów i datę pomiaru. Wykaz przechowuje ostatni zakończony pomiar każdej encji i pozostaje dostępny po restarcie. Dane dotyczą całej dostępnej historii z chwili pomiaru.
 
 Przycisk **Wstrzymaj** przy pasku postępu pozwala zakończyć bieżący pomiar i zatrzymać się przed następną encją. **Wznów analizę** kontynuuje to samo zadanie. Pauza działa także po odświeżeniu panelu, dopóki aplikacja działa.
 
-Ikona ⟳ w wierszu wykazu jest dostępna także podczas skanowania. Po kliknięciu encja wskakuje na początek kolejki i zostanie zmierzona po bieżącej. Gdy kolejka jest bezczynna, pomiar rusza od razu. Podczas ręcznej pauzy encja oczekuje na wznowienie.
+Przycisk odświeżania w wierszu wykazu jest dostępna także podczas skanowania. Po kliknięciu encja wskakuje na początek kolejki i zostanie zmierzona po bieżącej. Gdy kolejka jest bezczynna, pomiar rusza od razu. Podczas ręcznej pauzy encja oczekuje na wznowienie.
 
-Ikona ◇ pozwala oznaczyć pozycję jako małą. Domyślnie wykaz ukrywa takie encje. Użyj filtra **Wszystkie encje** lub **Tylko małe**, aby je pokazać, a ikoną ◆ cofnąć oznaczenie. Oznaczenie jest ręczne i pozostaje zapisane po odświeżeniu pomiaru oraz po restarcie. Dotyczy widoczności w wykazie.
+Strzałki skierowane do środka oznaczają pozycję jako małą. Domyślnie wykaz ukrywa takie encje. Użyj filtra **Wszystkie encje** lub **Tylko małe**, aby je pokazać, a ponownym kliknięciem przycisku cofnąć oznaczenie. Oznaczenie jest ręczne i pozostaje zapisane po odświeżeniu pomiaru oraz po restarcie. Dotyczy widoczności w wykazie.
 
-Ikona △ oznacza encję jako **bardzo dużą**. Te pozycje pozostają widoczne domyślnie i można je wybrać filtrem **Tylko bardzo duże**. Ikona ▲ cofa oznaczenie. Każda encja może mieć jedno oznaczenie wielkości.
+Strzałki skierowane na zewnątrz oznaczają encję jako **bardzo dużą**. Te pozycje pozostają widoczne domyślnie i można je wybrać filtrem **Tylko bardzo duże**. Ponowne kliknięcie cofa oznaczenie. Każda encja może mieć jedno oznaczenie wielkości.
 
-Po zakończeniu czyszczenia kliknij ◎ przy encji, aby wykonać pomiar odniesienia. Kolejne odświeżenia pokazują różnicę w liczbie wpisów i szacowanym rozmiarze z uwzględnieniem współdzielonych atrybutów. Wykaz można sortować według wzrostu rozmiaru. Ikona ⇥ odświeża wszystkie pozycje pasujące do bieżącej wyszukiwarki i filtrów, również te z dalszych stron.
+Po zakończeniu czyszczenia kliknij ikonę celu przy encji, aby wykonać pomiar odniesienia. Kolejne odświeżenia pokazują różnicę w liczbie wpisów i szacowanym rozmiarze z uwzględnieniem współdzielonych atrybutów. Wykaz można sortować według wzrostu rozmiaru. Ikona lejka odświeża wszystkie pozycje pasujące do bieżącej wyszukiwarki i filtrów, również te z dalszych stron.

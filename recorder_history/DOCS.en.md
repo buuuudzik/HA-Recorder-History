@@ -65,18 +65,18 @@ Completed operations show their duration. For a Recorder purge, the panel shows 
 
 ## Entity inventory
 
-- **Analyze full history** (⟳) scans and saves one entity at a time. The dashboard shows progress and the current entity. Completed measurements remain available after cancellation.
-- **Find new entities** (⌕) adds newly discovered entities without scanning their history. **Analyze unmeasured entities** (▶) fills in the missing measurements.
-- Search by entity ID, sort by entry count or size, or show only entities without measurements. On a row, ⟳ refreshes one entity and ↗ opens it in the report form for further analysis.
+- **Analyze full history** scans and saves one entity at a time. The dashboard shows progress and the current entity. Completed measurements remain available after cancellation.
+- **Find new entities** adds newly discovered entities without scanning their history. **Analyze unmeasured entities** fills in the missing measurements.
+- Search by entity ID, sort by entry count or size, or show only entities without measurements. Use the refresh button to repeat one measurement and the open button to put that entity in the report form for further analysis.
 
 Each saved measurement shows entry count, logical size, size with shared attributes, and measurement time. The last completed measurement for each entity survives app restarts and reflects its full history at the time of measurement.
 
 Use **Pause** next to the progress bar to finish the current measurement and pause before the next entity. **Continue analysis** resumes the same job. The pause survives a dashboard reload while the app keeps running.
 
-The ⟳ row action remains available during a scan. It moves the entity to the front of the queue, immediately after the current measurement. If the scanner is idle, the measurement starts immediately. A manually paused scan waits for you to resume it.
+The row’s refresh button remains available during a scan. It moves the entity to the front of the queue, immediately after the current measurement. If the scanner is idle, the measurement starts immediately. A manually paused scan waits for you to resume it.
 
-Use ◇ to mark an entity as small. The inventory hides marked entities by default. Use **All entities** or **Only small** to reveal them, and use ◆ to remove the mark. Marks are manual, survive scans and restarts, and affect only inventory visibility.
+Use the inward arrows to mark an entity as small. The inventory hides marked entities by default. Use **All entities** or **Only small** to reveal them, and click the button again to remove the mark. Marks are manual, survive scans and restarts, and affect only inventory visibility.
 
-Use △ to mark an entity as **very large**. These entries remain visible by default and can be isolated with **Only very large**. Use ▲ to clear the mark. Each entity can have one size mark.
+Use the outward arrows to mark an entity as **very large**. These entries remain visible by default and can be isolated with **Only very large**. Click the button again to clear the mark. Each entity can have one size mark.
 
-After cleanup has finished, use ◎ on an entity to measure and save its baseline. Later refreshes show the change in entry count and estimated size with shared attributes. You can sort the inventory by size growth. Use ⇥ to refresh every entity matching the current search and filters, including those on later pages.
+After cleanup has finished, use the target icon on an entity to measure and save its baseline. Later refreshes show the change in entry count and estimated size with shared attributes. You can sort the inventory by size growth. Use the funnel icon to refresh every entity matching the current search and filters, including those on later pages.
