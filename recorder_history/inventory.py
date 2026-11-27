@@ -1,9 +1,10 @@
 """Maintain a saved measurement for each Recorder entity."""
 
 import json
+import logging
 import time
 
-from database import RequestError
+from database import DatabaseConnectionLost, RequestError
 from recorder import ENTITY_ID, report
 
 MODES = ("all", "discover", "missing", "single", "filtered")
@@ -137,8 +138,19 @@ class Inventory:
         return entities, [entity for entity in entities if previous.get(entity) is None], len(added)
 
     def measure(self, entity, control):
-        with self.backend.transaction(write=False, control=control, finalize=False) as db:
-            result = report(db, [], [], [entity], self.backend.byte_cast)
+        for attempt in (1, 2):
+            control.check()
+            started = time.monotonic()
+            try:
+                with self.backend.transaction(write=False, control=control, finalize=False) as db:
+                    result = report(db, [], [], [entity], self.backend.byte_cast)
+                break
+            except DatabaseConnectionLost as error:
+                logging.warning("Job %s: inventory measurement for %s lost its connection after %.1fs "
+                                "(attempt %s/2, %s)", control.id, entity, time.monotonic() - started,
+                                attempt, error)
+                if attempt == 2:
+                    raise
         control.check()
         stored = result["logical_bytes"] - result["shared_reference_bytes"] + result["shared_bytes"]
         measured = time.time()

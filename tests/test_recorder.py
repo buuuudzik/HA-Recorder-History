@@ -2,6 +2,7 @@
 
 import json
 import os
+import sqlite3
 import tempfile
 import threading
 import time
@@ -11,12 +12,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from database import MariaDB, RequestError, SQLite
+from database import DatabaseConnectionLost, MariaDB, RequestError, SQLite
 from ha_recorder import queue_purge, queue_repack
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import RESERVE_BYTES, Repack, sensor_free_bytes
-from recorder import expand_entities, run
+from recorder import expand_entities, report, run
 
 DDL = (
     "CREATE TABLE states_meta (metadata_id INTEGER PRIMARY KEY, entity_id VARCHAR(255) NOT NULL UNIQUE)",
@@ -144,6 +145,30 @@ class RecorderTest(unittest.TestCase):
         sent = request.call_args.args[0]
         self.assertTrue(sent.full_url.endswith("/api/services/recorder/purge"))
         self.assertEqual(json.loads(sent.data), {"repack": True, "apply_filter": False, "keep_days": 365000})
+
+    def test_inventory_retries_interrupted_measurement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "recorder.db"
+            with sqlite3.connect(path) as db:
+                seed(db.execute)
+            backend = SQLite(path)
+            inventory = Inventory(History(root / "inventory.db"), backend)
+            job = JobControl("retry-test", "inventory", False, backend.name)
+            attempts = []
+
+            def interrupted_once(db, conditions, params, entities, byte_cast):
+                attempts.append(entities[0])
+                if len(attempts) == 2:
+                    raise DatabaseConnectionLost("MariaDB: 2013")
+                return report(db, conditions, params, entities, byte_cast)
+
+            with patch("inventory.report", interrupted_once), self.assertLogs(level="WARNING") as logs:
+                result = inventory.run({"mode": "all"}, job)
+            self.assertEqual(attempts, ["sensor.other", "sensor.test", "sensor.test"])
+            self.assertEqual(result["scanned"], 2)
+            self.assertEqual(inventory.summary()["pending"], 0)
+            self.assertIn("sensor.test", logs.output[0])
 
     def verify_inventory(self, backend):
         with tempfile.TemporaryDirectory() as directory:

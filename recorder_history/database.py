@@ -21,6 +21,10 @@ class DatabaseError(RuntimeError):
     pass
 
 
+class DatabaseConnectionLost(DatabaseError):
+    pass
+
+
 class SQLite:
     name = "SQLite"
     byte_cast = "BLOB"
@@ -92,6 +96,7 @@ class MariaDB:
         self.user = options.get("mariadb_user", "homeassistant")
         self.password = options.get("mariadb_password", "")
         self.tls = options.get("mariadb_tls", False)
+        self.analysis_timeout = options.get("mariadb_analysis_timeout", 600)
 
     def identity(self):
         return self.name, self.host, self.port, self.database
@@ -124,7 +129,8 @@ class MariaDB:
         import pymysql
 
         try:
-            with self.connect() as connection:
+            timeout = self.analysis_timeout if control and not write else 120
+            with self.connect(timeout=timeout) as connection:
                 thread_id = connection.thread_id()
                 hook = control.connection(lambda: self.interrupt(thread_id)) if control else nullcontext()
                 with hook:
@@ -151,7 +157,8 @@ class MariaDB:
             if control:
                 control.check()
             code = error.args[0] if error.args and isinstance(error.args[0], int) else "connection"
-            raise DatabaseError(f"MariaDB: {code}") from None
+            error_type = DatabaseConnectionLost if code in (2006, 2013, 2055) else DatabaseError
+            raise error_type(f"MariaDB: {code}") from None
 
 
 class MariaSession:

@@ -75,6 +75,9 @@ let status;
 let busy = false;
 
 function t(key, values = {}) {
+  if (key === "databaseError" && /^MariaDB: (2006|2013|2055)$/.test(values.detail)) {
+    key = "databaseConnectionLost";
+  }
   const translations = messages[language];
   const template = Object.hasOwn(translations, key) ? translations[key] : translations.connectionError;
   return template.replace(/\{(\w+)\}/g, (placeholder, name) => {

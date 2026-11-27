@@ -1,5 +1,5 @@
 name: Recorder History
-version: "0.8.1"
+version: "0.8.2"
 slug: recorder_history
 description: Report, analyze, and clean up Home Assistant Recorder history
 arch:
@@ -21,6 +21,7 @@ options:
   mariadb_database: homeassistant
   mariadb_user: homeassistant
   mariadb_tls: false
+  mariadb_analysis_timeout: 600
   database: home-assistant_v2.db
   enable_cleanup: false
 schema:
@@ -31,6 +32,7 @@ schema:
   mariadb_user: str
   mariadb_password: "password?"
   mariadb_tls: bool
+  mariadb_analysis_timeout: "int(30,3600)?"
   database: str
   enable_cleanup: bool
   repack_data_free_sensor: "str?"

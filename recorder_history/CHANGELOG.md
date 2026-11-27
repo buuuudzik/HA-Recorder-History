@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.8.2
+
+- Allow more time for MariaDB read-only analyses, retry an interrupted inventory measurement once, and log the affected entity.
+
 ## 0.8.1
 
 - Show partial inventory totals and list every entity missing a full measurement in place of the pie chart.
