@@ -14,6 +14,10 @@
   --accent-soft: #e1efee;
   --danger: #a62e3d;
   --danger-soft: #fbe9eb;
+  --small-ink: #17428b;
+  --small-soft: #e4edff;
+  --large-ink: #794300;
+  --large-soft: #ffedc6;
   --shadow: 0 1px 2px #172e3209, 0 6px 22px #172e3206;
   --gap: clamp(.8rem, 1.3vw, 1.2rem);
 }
@@ -32,6 +36,10 @@
     --accent-soft: #263f40;
     --danger: #f3aeb6;
     --danger-soft: #4f2c33;
+    --small-ink: #b7d2ff;
+    --small-soft: #243d64;
+    --large-ink: #ffda99;
+    --large-soft: #533c21;
     --shadow: 0 1px 2px #0002;
   }
 }
@@ -256,4 +264,18 @@ dialog::backdrop { background: #06171999; }
 
 #inventory-next-entity { margin: .15rem 0 0; overflow-wrap: anywhere; }
 
-#inventory-table .icon-button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+[data-size-mark="small"] { --mark-ink: var(--small-ink); --mark-soft: var(--small-soft); }
+[data-size-mark="large"] { --mark-ink: var(--large-ink); --mark-soft: var(--large-soft); }
+.size-badge, #inventory-table .icon-button[data-size-mark][aria-pressed="true"] {
+  color: var(--mark-ink);
+  background: var(--mark-soft);
+}
+.size-badge {
+  display: inline-block;
+  padding: .1rem .45rem;
+  align-self: center;
+  border-radius: 999px;
+  font-size: .76rem;
+  font-weight: 650;
+  white-space: nowrap;
+}

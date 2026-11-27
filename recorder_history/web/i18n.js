@@ -189,7 +189,9 @@ const messages = {
     "inventoryGrowth": "Change since baseline",
     "inventoryGrowthValue": "{entries} entries · {size}",
     "inventoryBaselineDate": "Baseline measured {date}",
-    "inventorySetBaseline": "Measure and save as the post-cleanup baseline"
+    "inventorySetBaseline": "Measure and save as the post-cleanup baseline",
+    "smallSizeBadge": "Small",
+    "largeSizeBadge": "Very large"
   },
   "pl": {
     "language": "Język",
@@ -379,6 +381,8 @@ const messages = {
     "inventoryGrowth": "Zmiana od pomiaru odniesienia",
     "inventoryGrowthValue": "{entries} wpisów · {size}",
     "inventoryBaselineDate": "Pomiar odniesienia ({date})",
-    "inventorySetBaseline": "Zmierz i zapisz jako punkt odniesienia po czyszczeniu"
+    "inventorySetBaseline": "Zmierz i zapisz jako punkt odniesienia po czyszczeniu",
+    "smallSizeBadge": "Mała",
+    "largeSizeBadge": "Bardzo duża"
   }
 };

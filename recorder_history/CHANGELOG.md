@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.10
+
+- Show color-coded size badges for marked inventory entities.
+- Kolorowe etykiety ręcznie oznaczonych rozmiarów w wykazie encji.
+
 ## 0.6.9
 
 - Replace ambiguous dashboard symbols with consistent action icons.

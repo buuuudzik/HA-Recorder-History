@@ -895,16 +895,25 @@ function renderInventory() {
       const marking = updatingMarkedEntities.has(row.entity);
       const isSmall = row.mark === "small";
       const isLarge = row.mark === "large";
+      const entity = entityCell(row.entity);
+      if (isSmall || isLarge) {
+        const badge = textElement("span", t(isSmall ? "smallSizeBadge" : "largeSizeBadge"));
+        badge.className = "size-badge";
+        badge.dataset.sizeMark = row.mark;
+        entity.append(badge);
+      }
       const small = iconButton("shrink", isSmall ? "unmarkSmall" : "markSmall",
         () => toggleSizeMark(row, "small"));
       const large = iconButton("grow", isLarge ? "unmarkLarge" : "markLarge",
         () => toggleSizeMark(row, "large"));
+      small.dataset.sizeMark = "small";
+      large.dataset.sizeMark = "large";
       for (const [button, selected] of [[small, isSmall], [large, isLarge]]) {
         button.setAttribute("aria-pressed", String(selected));
         button.disabled = marking;
       }
       actions.append(iconButton("open", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan, small, large);
-      return [entityCell(row.entity), row.entries == null ? "—" : num.format(row.entries),
+      return [entity, row.entries == null ? "—" : num.format(row.entries),
         row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
         row.measured == null ? t("inventoryPending") : localDate(row.measured), growthCell(row), actions];
     }));

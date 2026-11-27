@@ -1,5 +1,5 @@
 name: Recorder History
-version: "0.6.9"
+version: "0.6.10"
 slug: recorder_history
 description: Report, analyze, and clean up Home Assistant Recorder history
 arch:
