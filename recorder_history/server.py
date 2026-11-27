@@ -3,13 +3,16 @@
 import json
 import logging
 import secrets
+import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from database import DatabaseError, RequestError, from_options
+from jobs import History, JobCancelled, JobControl
 from recorder import run
 
 WEB = Path(__file__).with_name("web")
@@ -20,7 +23,8 @@ INGRESS_IP = "172.30.32.2"
 
 
 class Server(ThreadingHTTPServer):
-    def __init__(self, address, backend, cleanup, ingress_ip=INGRESS_IP):
+    def __init__(self, address, backend, cleanup, history_path, ingress_ip=INGRESS_IP):
+        self.history = History(history_path)
         super().__init__(address, Handler)
         self.backend = backend
         self.cleanup = cleanup
@@ -35,21 +39,64 @@ class Server(ThreadingHTTPServer):
         return client_address[0] == self.ingress_ip
 
     def submit(self, payload):
+        operation = payload.get("operation")
+        if operation not in ("report", "simplify", "remove"):
+            raise RequestError("invalidOperation")
         with self.lock:
             now = time.monotonic()
-            self.jobs = {key: (created, job) for key, (created, job) in self.jobs.items()
-                         if not job.done() or now - created < 3600}
-            if self.active_job and not self.active_job.done():
+            self.jobs = {key: entry for key, entry in self.jobs.items()
+                         if not entry[1].done() or now - entry[0] < 3600}
+            if self.active_job and not self.active_job[1].done():
                 raise RequestError("jobBusy")
+            job = JobControl(secrets.token_urlsafe(24), operation, "token" in payload, self.backend.name)
+            self.history.start(job, payload)
             if len(self.jobs) >= 32:
                 del self.jobs[next(iter(self.jobs))]
-            job_id = secrets.token_urlsafe(24)
-            self.active_job = self.worker.submit(run, self.backend, payload, self.secret, self.cleanup)
-            self.jobs[job_id] = now, self.active_job
-            return job_id
+            future = self.worker.submit(self.execute_job, job, payload)
+            self.active_job = job, future
+            self.jobs[job.id] = now, future
+            return job.id
+
+    def execute_job(self, job, payload):
+        logging.info("Job %s: %s (apply=%s, backend=%s) started; opening database session",
+                     job.id, job.operation, job.applying, job.backend)
+        status, result, error, detail = "completed", None, None, None
+        try:
+            job.check()
+            result = run(self.backend, payload, self.secret, self.cleanup, job)
+            return result
+        except JobCancelled:
+            status, error = "cancelled", "jobCancelled"
+            raise
+        except RequestError as exc:
+            status, error = "failed", str(exc)
+            raise
+        except DatabaseError as exc:
+            status, error, detail = "failed", "databaseError", str(exc)
+            raise
+        except Exception:
+            status, error = "failed", "operationError"
+            logging.exception("Job %s: unexpected failure", job.id)
+            raise
+        finally:
+            logging.info("Job %s: %s after %.2fs (%s)", job.id, status,
+                         time.time() - job.started, detail or error or job.operation)
+            try:
+                self.history.end(job.id, status, result, error, detail)
+            except sqlite3.Error:
+                logging.exception("Job %s: failed to save history", job.id)
+
+    def get_active(self):
+        with self.lock:
+            if self.active_job and not self.active_job[1].done():
+                return self.active_job[0]
+            return None
 
     def server_close(self):
         if hasattr(self, "worker"):
+            job = self.get_active()
+            if job:
+                job.cancel()
             self.worker.shutdown()
         super().server_close()
 
@@ -69,16 +116,40 @@ class Handler(BaseHTTPRequestHandler):
         self.send_content(status, "application/json", json.dumps(payload, ensure_ascii=False).encode())
 
     def do_GET(self):
-        path = self.path
+        url = urlsplit(self.path)
+        path = url.path
         if path in ASSETS:
             filename, mime = ASSETS[path]
             self.send_content(200, mime, (WEB / filename).read_bytes())
         elif path == "/api/config":
             self.send_json(200, {"cleanup": self.server.cleanup})
+        elif path == "/api/active":
+            job = self.server.get_active()
+            self.send_json(200, {"active": job.snapshot() if job else None})
+        elif path == "/api/history" or path.startswith("/api/history/"):
+            self.history_result(path, url.query)
         elif path.startswith("/api/jobs/"):
             self.job_result(path.removeprefix("/api/jobs/"))
         else:
             self.send_json(404, {"error": "notFound"})
+
+    def history_result(self, path, query):
+        try:
+            if path == "/api/history":
+                raw = parse_qs(query).get("offset", ["0"])[0]
+                if not raw.isascii() or not raw.isdecimal() or len(raw) > 9:
+                    self.send_json(400, {"error": "invalidData"})
+                    return
+                self.send_json(200, self.server.history.list(int(raw)))
+            else:
+                entry = self.server.history.get(path.removeprefix("/api/history/"))
+                if entry:
+                    self.send_json(200, entry)
+                else:
+                    self.send_json(404, {"error": "historyMissing"})
+        except sqlite3.Error:
+            logging.exception("Could not read job history")
+            self.send_json(503, {"error": "historyError"})
 
     def job_result(self, job_id):
         with self.server.lock:
@@ -92,6 +163,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             result = job.result()
+        except JobCancelled:
+            self.send_json(409, {"error": "jobCancelled"})
         except RequestError as error:
             self.send_json(400, {"error": str(error)})
         except DatabaseError as error:
@@ -104,6 +177,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, result)
 
     def do_POST(self):
+        if self.path.startswith("/api/jobs/") and self.path.endswith("/cancel"):
+            if self.headers.get("X-Recorder-Request") != "1":
+                self.send_json(403, {"error": "invalidFormat"})
+                return
+            job_id = self.path.removeprefix("/api/jobs/").removesuffix("/cancel")
+            job = self.server.get_active()
+            if not job or job.id != job_id or not job.cancel():
+                self.send_json(409, {"error": "cannotCancel"})
+                return
+            self.send_json(202, job.snapshot())
+            return
         if self.path != "/api/jobs":
             self.send_json(404, {"error": "notFound"})
             return
@@ -126,8 +210,27 @@ class Handler(BaseHTTPRequestHandler):
             job_id = self.server.submit(payload)
         except RequestError as error:
             self.send_json(409, {"error": str(error)})
+        except sqlite3.Error:
+            logging.exception("Could not create job history")
+            self.send_json(503, {"error": "historyError"})
         else:
             self.send_json(202, {"job": job_id})
+
+    def do_DELETE(self):
+        if not self.path.startswith("/api/history/"):
+            self.send_json(404, {"error": "notFound"})
+            return
+        if self.headers.get("X-Recorder-Request") != "1":
+            self.send_json(403, {"error": "invalidFormat"})
+            return
+        try:
+            if self.server.history.delete(self.path.removeprefix("/api/history/")):
+                self.send_json(200, {"deleted": True})
+            else:
+                self.send_json(409, {"error": "historyMissing"})
+        except sqlite3.Error:
+            logging.exception("Could not delete job history")
+            self.send_json(503, {"error": "historyError"})
 
     def log_request(self, code="-", size="-"):
         # The job URL contains an unguessable identifier.
@@ -136,10 +239,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     options = json.loads(Path("/data/options.json").read_text())
     backend = from_options(options, "/homeassistant")
-    with Server(("0.0.0.0", 8099), backend, options.get("enable_cleanup") is True) as server:
-        logging.warning("Recorder History is listening on port 8099.")
+    with Server(("0.0.0.0", 8099), backend, options.get("enable_cleanup") is True,
+                "/data/report-history.sqlite3") as server:
+        logging.info("Recorder History is listening on port 8099.")
         server.serve_forever()
 
 

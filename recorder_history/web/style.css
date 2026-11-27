@@ -50,3 +50,9 @@ dialog::backdrop { background: #06171999; }
 
 .header-row { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
 .language { width: 8rem; font-size: .9rem; }
+
+#active-section, #history-section { margin-top: 1rem; }
+.section-heading, .history-actions { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.section-heading { justify-content: space-between; margin-bottom: .65rem; }
+.section-heading button, .history-actions button { margin: 0; }
+#history-scope { overflow-wrap: anywhere; }

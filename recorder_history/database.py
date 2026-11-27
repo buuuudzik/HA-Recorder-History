@@ -1,7 +1,7 @@
 """Database connections and dialect-specific behavior for Recorder."""
 
 import sqlite3
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
 REQUIRED = {
@@ -33,19 +33,33 @@ class SQLite:
         return self.name, stat.st_dev, stat.st_ino
 
     @contextmanager
-    def transaction(self, write):
+    def transaction(self, write, control=None):
         mode = "rw" if write else "ro"
         try:
-            with closing(sqlite3.connect(f"{self.path.as_uri()}?mode={mode}", uri=True, timeout=5)) as db, db:
-                db.row_factory = sqlite3.Row
-                db.execute("PRAGMA foreign_keys = ON")
-                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-                for table, required in REQUIRED.items():
-                    columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
-                    if not required <= columns:
-                        raise RequestError("unsupportedSchema")
-                yield SQLiteSession(db)
+            with closing(sqlite3.connect(f"{self.path.as_uri()}?mode={mode}", uri=True, timeout=5)) as db:
+                hook = control.connection(db.interrupt) if control else nullcontext()
+                with hook:
+                    if control:
+                        db.set_progress_handler(lambda: int(control.cancelled.is_set()), 1000)
+                    try:
+                        db.row_factory = sqlite3.Row
+                        db.execute("PRAGMA foreign_keys = ON")
+                        db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                        for table, required in REQUIRED.items():
+                            columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+                            if not required <= columns:
+                                raise RequestError("unsupportedSchema")
+                        yield SQLiteSession(db)
+                        if control:
+                            control.finish()
+                        db.commit()
+                    except BaseException:
+                        db.set_progress_handler(None, 0)
+                        db.rollback()
+                        raise
         except (sqlite3.Error, OSError) as error:
+            if control:
+                control.check()
             raise DatabaseError(f"SQLite: {getattr(error, 'sqlite_errorname', 'database file')}") from None
 
 
@@ -76,33 +90,55 @@ class MariaDB:
     def identity(self):
         return self.name, self.host, self.port, self.database
 
-    @contextmanager
-    def transaction(self, write):
+    def connect(self, timeout=120):
+        import pymysql
+
+        return pymysql.connect(
+            host=self.host, port=self.port, database=self.database, user=self.user,
+            password=self.password, charset="utf8mb4", autocommit=False,
+            connect_timeout=5, read_timeout=timeout, write_timeout=min(30, timeout),
+            ssl_disabled=not self.tls, ssl_verify_cert=self.tls, ssl_verify_identity=self.tls,
+        )
+
+    def interrupt(self, thread_id):
         import pymysql
 
         try:
-            connection = pymysql.connect(
-                host=self.host, port=self.port, database=self.database, user=self.user,
-                password=self.password, charset="utf8mb4", autocommit=False,
-                connect_timeout=5, read_timeout=120, write_timeout=30,
-                ssl_disabled=not self.tls, ssl_verify_cert=self.tls, ssl_verify_identity=self.tls,
-            )
-            with closing(connection):
-                session = MariaSession(connection)
-                session.execute("SET SESSION innodb_lock_wait_timeout = 5")
-                session.execute("SET TRANSACTION ISOLATION LEVEL " +
-                                ("SERIALIZABLE" if write else "REPEATABLE READ"))
-                session.execute("START TRANSACTION" if write else
-                                "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
-                try:
-                    session.validate(self.database)
-                    yield session
-                    connection.commit()
-                except BaseException:
-                    if connection.open:
-                        connection.rollback()
-                    raise
+            with closing(self.connect(timeout=5)) as connection, connection.cursor() as cursor:
+                # Terminate only this job's dedicated session, including its uncommitted transaction.
+                cursor.execute("KILL CONNECTION %s", (thread_id,))
         except pymysql.MySQLError as error:
+            if not error.args or error.args[0] != 1094:
+                raise
+
+    @contextmanager
+    def transaction(self, write, control=None):
+        import pymysql
+
+        try:
+            with self.connect() as connection:
+                thread_id = connection.thread_id()
+                hook = control.connection(lambda: self.interrupt(thread_id)) if control else nullcontext()
+                with hook:
+                    session = MariaSession(connection)
+                    try:
+                        session.execute("SET SESSION innodb_lock_wait_timeout = 5")
+                        session.execute("SET TRANSACTION ISOLATION LEVEL " +
+                                        ("SERIALIZABLE" if write else "REPEATABLE READ"))
+                        session.execute("START TRANSACTION" if write else
+                                        "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
+                        session.validate(self.database)
+                        yield session
+                        if control:
+                            control.finish()
+                        connection.commit()
+                    except BaseException:
+                        if connection.open and not (control and control.cancelled.is_set()):
+                            connection.rollback()
+                        raise
+        except pymysql.MySQLError as error:
+            if control:
+                control.check()
             code = error.args[0] if error.args and isinstance(error.args[0], int) else "connection"
             raise DatabaseError(f"MariaDB: {code}") from None
 

@@ -44,3 +44,9 @@ Panel wybiera pierwszy obsługiwany język z preferencji przeglądarki lub domy�
 Po zatwierdzeniu aplikacja przelicza kandydatów w transakcji bazy. Jeżeli zestaw uległ zmianie, trzeba odświeżyć podgląd. Czyszczenie dotyczy stanów Recorder i odłącza odwołania do usuniętych wierszy podobnie jak mechanizm czyszczenia Recorder. Może to wpłynąć na wpisy wyświetlane w dzienniku aktywności. Istniejące statystyki długoterminowe są przechowywane osobno. Recorder sam obsługuje osierocone współdzielone atrybuty. Zwolnione miejsce może być wykorzystane przez kolejne zapisy. Rozmiar pliku bazy po usunięciu może pozostać taki sam.
 
 Ponowna weryfikacja i usunięcie mogą opóźnić zapisy Recorder przy dużym zakresie. SQLite blokuje równoległe zapisy, a MariaDB blokuje odczytywane rekordy i zakresy w transakcji czyszczenia. Przy dużej bazie zacznij od jednej encji i krótkiego przedziału.
+
+## Historia operacji i anulowanie
+
+Panel zapisuje raporty rozmiaru, analizy duplikatów, podglądy usuwania stanów i wykonane czyszczenia. Historia pokazuje zakres, czas, wynik lub przyczynę niepowodzenia. Przycisk **Usuń z historii** usuwa wyłącznie zapis operacji z danych aplikacji. Historia pozostaje dostępna po restarcie. Aby wykonać czyszczenie na podstawie zapisanego wyniku, uruchom świeży podgląd.
+
+W trakcie pracy panel pokazuje bieżący etap i czas od rozpoczęcia. **Przerwij operację** działa przed zatwierdzeniem transakcji. W MariaDB aplikacja kończy własną sesję zadania, co wycofuje niezapisane zmiany. Log aplikacji zawiera identyfikator zadania, kolejność etapów, czasy i status końcowy.

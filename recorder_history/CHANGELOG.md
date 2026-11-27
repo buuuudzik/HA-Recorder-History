@@ -1,5 +1,11 @@
 # Historia zmian
 
+## 0.4.0
+
+- Saved operation history with previews, statuses, and manual removal.
+- Active operation display, cancellation for SQLite and MariaDB, and progress logs.
+- Zapisywana historia operacji, podgląd aktywnego zadania, anulowanie i logi wykonania.
+
 ## 0.3.0
 
 - English and Polish dashboard, Home Assistant configuration labels, and documentation.

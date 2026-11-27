@@ -44,6 +44,8 @@ function applyLanguage(selected) {
   $("time-info").textContent = t("timeHint", { timezone });
   showOperation();
   if (view) render(view);
+  renderActive();
+  renderHistory();
   showStatus();
 }
 
@@ -106,6 +108,7 @@ async function run(payload) {
     headers: { "Content-Type": "application/json", "X-Recorder-Request": "1" },
     body: JSON.stringify(payload),
   }));
+  refreshActive();
   for (;;) {
     const data = await jsonResponse(await fetch(`./api/jobs/${encodeURIComponent(job)}`));
     if (!data.pending) return data;
@@ -130,7 +133,11 @@ function table(id, labels, rows) {
   const body = node.createTBody();
   for (const values of rows) {
     const row = body.insertRow();
-    for (const value of values) row.append(textElement("td", value));
+    for (const value of values) {
+      const cell = row.insertCell();
+      if (value instanceof Node) cell.append(value);
+      else cell.textContent = value;
+    }
   }
   $(id).replaceChildren(node);
 }
@@ -143,7 +150,7 @@ function metrics(items) {
   }));
 }
 
-function render({ payload, result, cleanup }) {
+function render({ payload, result, cleanup, archived }) {
   const isReport = payload.operation === "report";
   $("result-title").textContent = isReport ? t("historyReport") : t("deletePreview");
   $("result-note").textContent = isReport
@@ -171,7 +178,9 @@ function render({ payload, result, cleanup }) {
       ? t("backupNote")
       : t("cleanupDisabled");
   }
-  $("cleanup").hidden = isReport;
+  $("cleanup").hidden = isReport || archived;
+  if (archived) $("history-detail").after($("result"));
+  else $("history-section").before($("result"));
   $("result").hidden = false;
 }
 
@@ -183,6 +192,7 @@ function setBusy(value) {
 
 function invalidate() {
   view = undefined;
+  $("history-section").before($("result"));
   $("result").hidden = true;
   setStatus();
 }
@@ -213,6 +223,7 @@ form.addEventListener("submit", async (event) => {
     showError(error);
   } finally {
     setBusy(false);
+    refreshHistory();
   }
 });
 
@@ -236,6 +247,7 @@ $("confirm").addEventListener("close", async () => {
     showError(error);
   } finally {
     setBusy(false);
+    refreshHistory();
   }
 });
 
@@ -249,4 +261,190 @@ $("language").addEventListener("change", (event) => {
   }
 });
 
+const operationKeys = { report: "sizeReport", simplify: "simplify", remove: "removeState" };
+const statusKeys = { running: "historyRunning", completed: "historyCompleted", failed: "historyFailed",
+  cancelled: "jobCancelled", interrupted: "historyInterrupted" };
+let active;
+let activeError;
+let history = [];
+let historyOffset = 0;
+let historyMore = false;
+let historyError;
+let historyLoaded = false;
+let historyRequest = 0;
+let selectedHistory;
+let refreshingActive = false;
+let cancelling = false;
+
+function operationLabel(entry) {
+  return entry.applying ? t("applyOperation", { operation: t(operationKeys[entry.operation]) })
+    : t(operationKeys[entry.operation]);
+}
+
+function localDate(timestamp) {
+  return new Date(timestamp * 1000).toLocaleString(language);
+}
+
+function renderActive() {
+  $("active-section").hidden = !active && !activeError;
+  $("active-error").textContent = activeError ? t(activeError) : "";
+  $("cancel-job").hidden = !active;
+  if (!active) {
+    $("active-description").textContent = "";
+    $("active-time").textContent = "";
+    return;
+  }
+  $("active-description").textContent = t("activeDescription", {
+    operation: operationLabel(active), backend: active.backend,
+    stage: t(active.cancelling ? "jobCancelling" : active.stage),
+  });
+  $("active-time").textContent = t("activeTime", {
+    started: localDate(active.started), seconds: Math.max(0, Math.floor(Date.now() / 1000 - active.started)),
+  });
+  $("cancel-job").disabled = !active.cancellable || cancelling;
+}
+
+async function refreshActive() {
+  if (refreshingActive) return;
+  refreshingActive = true;
+  try {
+    const previous = active?.id;
+    ({ active } = await jsonResponse(await fetch("./api/active")));
+    if (previous !== active?.id) refreshHistory();
+  } catch {
+    // Poll again after a transient disconnect.
+  } finally {
+    refreshingActive = false;
+    renderActive();
+  }
+}
+
+$("cancel-job").addEventListener("click", async () => {
+  if (!active?.cancellable || cancelling) return;
+  cancelling = true;
+  activeError = undefined;
+  renderActive();
+  try {
+    await changeJob(`./api/jobs/${encodeURIComponent(active.id)}/cancel`, "POST");
+  } catch (error) {
+    activeError = error.message;
+  } finally {
+    cancelling = false;
+    await refreshActive();
+  }
+});
+
+function changeJob(url, method) {
+  return fetch(url, { method, headers: { "X-Recorder-Request": "1" } }).then(jsonResponse);
+}
+
+function historyButton(key, action, className) {
+  const button = textElement("button", t(key));
+  button.type = "button";
+  if (className) button.className = className;
+  button.addEventListener("click", () => action(button));
+  return button;
+}
+
+function renderHistory() {
+  $("history-status").textContent = historyError ? t(historyError)
+    : !historyLoaded ? t("historyLoading") : history.length ? "" : t("historyEmpty");
+  $("newer-history").hidden = historyOffset === 0;
+  $("older-history").hidden = !historyMore;
+  $("history-table").replaceChildren();
+  if (history.length) {
+    table("history-table", ["historyStarted", "operation", "historyStatus", "historyActions"].map((key) => t(key)),
+      history.map((entry) => {
+        const actions = document.createElement("div");
+        actions.className = "history-actions";
+        actions.append(historyButton("historyOpen", () => openHistory(entry.id)));
+        if (entry.status !== "running") {
+          actions.append(historyButton("historyDelete", (button) => removeHistory(entry.id, button), "danger"));
+        }
+        return [localDate(entry.started), operationLabel(entry), t(statusKeys[entry.status]), actions];
+      }));
+  }
+  renderHistoryDetail();
+}
+
+function renderHistoryDetail() {
+  const entry = selectedHistory;
+  $("history-detail").hidden = !entry;
+  if (!entry) return;
+  const scope = entry.scope;
+  $("history-detail-title").textContent = operationLabel(entry);
+  const scopeItems = [
+    t("historyEntityScope", { entities: scope.entities?.trim() || t("historyAllEntities") }),
+    t("historyDateScope", { start: scope.start == null ? "—" : localDate(scope.start),
+      end: scope.end == null ? "—" : localDate(scope.end) }),
+  ];
+  if (entry.operation === "simplify") scopeItems.push(t("historyDelta", { delta: scope.delta ?? "—" }));
+  if (entry.operation === "remove") scopeItems.push(t("historyState", { state: scope.state ?? "—" }));
+  $("history-scope").textContent = scopeItems.join(" · ");
+  $("history-outcome").textContent = entry.error ? t(entry.error, { detail: entry.detail })
+    : entry.applying && entry.result ? t("deleted", { count: entry.result.deleted })
+      : t(statusKeys[entry.status]);
+}
+
+async function refreshHistory(offset = historyOffset) {
+  const request = ++historyRequest;
+  try {
+    const page = await jsonResponse(await fetch(`./api/history?offset=${offset}`));
+    if (request !== historyRequest) return;
+    if (!page.entries.length && offset) {
+      return refreshHistory(Math.max(0, offset - 50));
+    }
+    history = page.entries;
+    historyOffset = offset;
+    historyMore = page.more;
+    historyLoaded = true;
+    historyError = undefined;
+  } catch (error) {
+    if (request !== historyRequest) return;
+    historyError = error.message;
+  }
+  renderHistory();
+}
+
+async function openHistory(id) {
+  try {
+    const entry = await jsonResponse(await fetch(`./api/history/${encodeURIComponent(id)}`));
+    selectedHistory = entry;
+    historyError = undefined;
+    if (!busy) {
+      setStatus();
+      view = entry.result && !entry.applying ? { payload: entry, result: entry.result, archived: true } : undefined;
+      if (view) render(view);
+      else $("result").hidden = true;
+    }
+    renderHistory();
+    $("history-detail-title").focus();
+  } catch (error) {
+    historyError = error.message;
+    renderHistory();
+  }
+}
+
+async function removeHistory(id, button) {
+  button.disabled = true;
+  try {
+    await changeJob(`./api/history/${encodeURIComponent(id)}`, "DELETE");
+    if (selectedHistory?.id === id) {
+      selectedHistory = undefined;
+      if (view?.payload.id === id) invalidate();
+    }
+    await refreshHistory();
+  } catch (error) {
+    historyError = error.message;
+    renderHistory();
+  }
+}
+
+$("refresh-history").addEventListener("click", () => refreshHistory());
+$("newer-history").addEventListener("click", () => refreshHistory(Math.max(0, historyOffset - 50)));
+$("older-history").addEventListener("click", () => refreshHistory(historyOffset + 50));
+
 applyLanguage(savedLanguage());
+refreshHistory();
+refreshActive();
+setInterval(refreshActive, 2000);

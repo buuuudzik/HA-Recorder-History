@@ -2,10 +2,13 @@
 
 import os
 import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
 
 from database import MariaDB, RequestError, SQLite
+from jobs import History, JobCancelled, JobControl
 from recorder import run
 
 DDL = (
@@ -83,6 +86,26 @@ class RecorderTest(unittest.TestCase):
             self.assertIsNone(rows[4]["old_state_id"])
             self.assertEqual(rows[6]["state"], "unavailable")
 
+    def verify_cancel(self, backend, slow_query):
+        job = JobControl("cancel-test", "remove", True, backend.name)
+        ready = threading.Event()
+
+        def write_then_wait():
+            with backend.transaction(write=True, control=job) as db:
+                db.execute("UPDATE states SET state = 'temporary' WHERE state_id = 1")
+                ready.set()
+                db.execute(slow_query)
+
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            future = worker.submit(write_then_wait)
+            self.assertTrue(ready.wait(5))
+            self.assertTrue(job.cancel())
+            with self.assertRaises(JobCancelled):
+                future.result(timeout=8)
+        with backend.transaction(write=False) as db:
+            rows, _ = db.execute("SELECT state FROM states WHERE state_id = 1")
+        self.assertEqual(rows[0]["state"], "10")
+
     def test_sqlite(self):
         import sqlite3
         from contextlib import closing
@@ -92,7 +115,12 @@ class RecorderTest(unittest.TestCase):
             with closing(sqlite3.connect(path)) as db, db:
                 db.execute("PRAGMA foreign_keys = ON")
                 seed(db.execute)
-            self.verify_backend(SQLite(path))
+            backend = SQLite(path)
+            self.verify_cancel(backend, """
+                WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 1000000000)
+                SELECT SUM(x) FROM n
+            """)
+            self.verify_backend(backend)
 
     @unittest.skipUnless(os.environ.get("RECORDER_TEST_MARIADB_PORT"), "MariaDB test service is unavailable")
     def test_mariadb(self):
@@ -112,4 +140,26 @@ class RecorderTest(unittest.TestCase):
                              password=options["mariadb_password"], charset="utf8mb4") as connection:
             seed(MariaSession(connection).execute, " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
             connection.commit()
-        self.verify_backend(MariaDB(options))
+        backend = MariaDB(options)
+        self.verify_cancel(backend, "SELECT SLEEP(30)")
+        self.verify_backend(backend)
+
+    def test_persistent_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report-history.sqlite3"
+            history = History(path)
+            for operation in ("report", "simplify", "remove"):
+                job = JobControl(operation, operation, False, "SQLite")
+                history.start(job, {"operation": operation, "entities": "sensor.test"})
+                self.assertFalse(history.delete(job.id))
+                history.end(job.id, "completed", {"entries": 5, "token": "ephemeral"})
+            job = JobControl("pending", "remove", True, "MariaDB")
+            history.start(job, {})
+            history = History(path)
+            self.assertEqual(history.get("pending")["status"], "interrupted")
+            self.assertEqual({entry["operation"] for entry in history.list(0)["entries"]},
+                             {"report", "simplify", "remove"})
+            self.assertEqual(history.get("simplify")["result"], {"entries": 5})
+            self.assertTrue(history.delete("simplify"))
+            self.assertIsNone(history.get("simplify"))
+            self.assertIsNotNone(history.get("report"))

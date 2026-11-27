@@ -56,6 +56,13 @@
         <button id="submit" type="submit" data-i18n="generate">Generate report</button>
       </section>
     </form>
+    <section id="active-section" aria-labelledby="active-title" hidden>
+      <h2 id="active-title" data-i18n="activeTitle">Active operation</h2>
+      <p id="active-description" role="status"></p>
+      <p id="active-time" class="hint"></p>
+      <button id="cancel-job" class="danger" type="button" data-i18n="cancelJob">Cancel operation</button>
+      <p id="active-error" role="status"></p>
+    </section>
     <p id="status" role="status" aria-live="polite"></p>
     <section id="result" aria-labelledby="result-title" hidden>
       <h2 id="result-title" data-i18n="result">Result</h2>
@@ -66,6 +73,23 @@
       <div id="cleanup" hidden>
         <p id="cleanup-note"></p>
         <button id="delete" class="danger" type="button" hidden data-i18n="deleteEntries">Delete entries</button>
+      </div>
+    </section>
+    <section id="history-section" aria-labelledby="history-title">
+      <div class="section-heading">
+        <h2 id="history-title" data-i18n="historyTitle">Operation history</h2>
+        <button id="refresh-history" type="button" data-i18n="refreshHistory">Refresh</button>
+      </div>
+      <p id="history-status" role="status"></p>
+      <div id="history-table" class="table-scroll"></div>
+      <div class="actions">
+        <button id="newer-history" type="button" data-i18n="newerHistory" hidden>Newer</button>
+        <button id="older-history" type="button" data-i18n="olderHistory" hidden>Older</button>
+      </div>
+      <div id="history-detail" hidden>
+        <h3 id="history-detail-title" tabindex="-1"></h3>
+        <p id="history-scope"></p>
+        <p id="history-outcome"></p>
       </div>
     </section>
     <dialog id="confirm">

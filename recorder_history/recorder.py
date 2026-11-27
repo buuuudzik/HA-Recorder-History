@@ -98,7 +98,7 @@ def equivalent(row, anchor, delta):
         return abs(current - previous) <= delta
 
 
-def scan(db, operation, data, conditions, params, entities, secret, backend, candidates):
+def scan(db, operation, data, conditions, params, entities, secret, backend, candidates, control):
     delta, target = None, None
     if operation == "simplify":
         raw = data.get("delta")
@@ -122,6 +122,8 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
     # Scope is explicit. A per-entity cursor keeps full-history analysis streaming.
     where = "WHERE " + " AND ".join(["m.entity_id = ?", *conditions])
     for entity in entities:
+        if control:
+            control.check()
         latest, _ = db.execute("""
             SELECT s.state_id AS id FROM states s JOIN states_meta m USING (metadata_id)
             WHERE m.entity_id = ? ORDER BY s.state_id DESC LIMIT 2
@@ -139,6 +141,8 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
             anchor = None
             row = next(rows, None)
             while row is not None:
+                if control:
+                    control.check()
                 following = next(rows, None)
                 total += 1
                 candidate = False
@@ -167,10 +171,12 @@ def scan(db, operation, data, conditions, params, entities, secret, backend, can
             "token": digest.hexdigest()}
 
 
-def delete_candidates(db, candidates):
+def delete_candidates(db, candidates, control):
     candidates.seek(0)
     deleted = 0
     while batch := candidates.read(8 * 500):
+        if control:
+            control.check()
         ids = [row[0] for row in struct.iter_unpack(">Q", batch)]
         placeholders = ",".join("?" for _ in ids)
         db.execute(f"UPDATE states SET old_state_id = NULL WHERE old_state_id IN ({placeholders})", ids)
@@ -179,25 +185,28 @@ def delete_candidates(db, candidates):
     return deleted
 
 
-def run(backend, data, secret, cleanup_enabled):
+def run(backend, data, secret, cleanup_enabled, control=None):
     conditions, params, entities = parse_scope(data)
     operation = data.get("operation")
     apply = "token" in data
     if apply and (not cleanup_enabled or operation not in ("simplify", "remove")):
         raise RequestError("cleanupForbidden")
     spool = SpooledTemporaryFile(max_size=1024 * 1024) if apply else nullcontext()
-    with spool as candidates, backend.transaction(write=apply) as db:
+    with spool as candidates, backend.transaction(write=apply, control=control) as db:
         if operation == "report":
-            return report(db, conditions, params, entities, backend.byte_cast)
-        result = scan(db, operation, data, conditions, params, entities, secret, backend, candidates)
+            with control.phase("queryReport") if control else nullcontext():
+                return report(db, conditions, params, entities, backend.byte_cast)
+        with control.phase("queryScan") if control else nullcontext():
+            result = scan(db, operation, data, conditions, params, entities, secret, backend, candidates, control)
         if apply:
             token = data["token"]
             if not isinstance(token, str) or not hmac.compare_digest(
                 token.encode(), result["token"].encode()
             ):
                 raise RequestError("stalePreview")
-            deleted = delete_candidates(db, candidates)
-            if deleted != result["candidates"]:
-                raise RequestError("stalePreview")
+            with control.phase("queryDelete") if control else nullcontext():
+                deleted = delete_candidates(db, candidates, control)
+                if deleted != result["candidates"]:
+                    raise RequestError("stalePreview")
             return {"deleted": deleted}
         return result
