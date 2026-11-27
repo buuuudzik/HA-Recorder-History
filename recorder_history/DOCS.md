@@ -74,3 +74,5 @@ Po ukończeniu operacji panel pokazuje jej czas trwania. Dla czyszczenia zlecane
 Pomiar zawiera liczbę wpisów, rozmiar logiczny, rozmiar z uwzględnieniem współdzielonych atrybutów i datę pomiaru. Wykaz przechowuje ostatni zakończony pomiar każdej encji i pozostaje dostępny po restarcie. Dane dotyczą całej dostępnej historii z chwili pomiaru.
 
 Przycisk **Wstrzymaj** przy pasku postępu pozwala zakończyć bieżący pomiar i zatrzymać się przed następną encją. **Wznów analizę** kontynuuje to samo zadanie. Pauza działa także po odświeżeniu panelu, dopóki aplikacja działa.
+
+Ikona ⟳ w wierszu wykazu jest dostępna także podczas skanowania. Po kliknięciu encja wskakuje na początek kolejki i zostanie zmierzona po bieżącej. Gdy kolejka jest bezczynna, pomiar rusza od razu. Podczas ręcznej pauzy encja oczekuje na wznowienie.

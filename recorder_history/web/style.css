@@ -261,3 +261,5 @@ dialog::backdrop { background: #06171999; }
   font-weight: 500;
 }
 #history-title .entity-name { margin-inline-start: .35rem; }
+
+#inventory-next-entity { margin: .15rem 0 0; overflow-wrap: anywhere; }

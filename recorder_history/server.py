@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -34,7 +34,7 @@ class Server(ThreadingHTTPServer):
         self.ingress_ip = ingress_ip
         self.secret = secrets.token_bytes(32)
         self.worker = ThreadPoolExecutor(max_workers=1)
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.active_job = None
         self.jobs = {}
 
@@ -52,7 +52,8 @@ class Server(ThreadingHTTPServer):
             if self.active_job and not self.active_job[1].done():
                 raise RequestError("jobBusy")
             job = JobControl(secrets.token_urlsafe(24), operation, "token" in payload, self.backend.name,
-                             pausable=operation == "inventory" and payload.get("mode") in ("all", "missing"))
+                             pausable=operation == "inventory" and payload.get("mode") in ("all", "missing"),
+                             scannable=operation == "inventory" and payload.get("mode") in ("all", "missing", "single"))
             self.history.start(job, payload)
             if len(self.jobs) >= 32:
                 del self.jobs[next(iter(self.jobs))]
@@ -60,6 +61,23 @@ class Server(ThreadingHTTPServer):
             self.active_job = job, future
             self.jobs[job.id] = now, future
             return job.id
+
+    def refresh_entity(self, entity):
+        if not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity):
+            raise RequestError("invalidEntities")
+        for attempt in range(2):
+            with self.lock:
+                job, future = self.active_job or (None, None)
+                if not future or future.done():
+                    job_id = self.submit({"operation": "inventory", "mode": "single", "entities": entity})
+                    return {"job": job_id, "queued": False, "active": self.active_job[0].snapshot()}
+                if job.prioritize_entity(entity):
+                    return {"job": job.id, "queued": True, "active": job.snapshot()}
+                if attempt or not job.scannable or job.cancelled.is_set():
+                    break
+            # An inventory can finish between a click and the request reaching this worker.
+            wait([future], timeout=1)
+        raise RequestError("jobBusy")
 
     def execute_job(self, job, payload):
         logging.info("Job %s: %s (apply=%s, backend=%s) started; opening database session",
@@ -218,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("cancel", "pause", "resume"):
             self.control_job(job_id, action)
             return
-        if self.path not in ("/api/jobs", "/api/entities/expand"):
+        if self.path not in ("/api/jobs", "/api/entities/expand", "/api/inventory/refresh"):
             self.send_json(404, {"error": "notFound"})
             return
         if (self.headers.get("X-Recorder-Request") != "1"
@@ -248,14 +266,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"entities": entities})
             return
         try:
-            job_id = self.server.submit(payload)
+            if self.path == "/api/inventory/refresh":
+                response = self.server.refresh_entity(payload.get("entity"))
+            else:
+                response = {"job": self.server.submit(payload)}
         except RequestError as error:
             self.send_json(409, {"error": str(error)})
         except sqlite3.Error:
             logging.exception("Could not create job history")
             self.send_json(503, {"error": "historyError"})
         else:
-            self.send_json(202, {"job": job_id})
+            self.send_json(202, response)
 
     def control_job(self, job_id, action):
         if self.headers.get("X-Recorder-Request") != "1":

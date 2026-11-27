@@ -72,3 +72,5 @@ Completed operations show their duration. For a Recorder purge, the panel shows 
 Each saved measurement shows entry count, logical size, size with shared attributes, and measurement time. The last completed measurement for each entity survives app restarts and reflects its full history at the time of measurement.
 
 Use **Pause** next to the progress bar to finish the current measurement and pause before the next entity. **Continue analysis** resumes the same job. The pause survives a dashboard reload while the app keeps running.
+
+The ⟳ row action remains available during a scan. It moves the entity to the front of the queue, immediately after the current measurement. If the scanner is idle, the measurement starts immediately. A manually paused scan waits for you to resume it.

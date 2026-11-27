@@ -6,6 +6,7 @@ import math
 import sqlite3
 import threading
 import time
+from collections import OrderedDict
 from contextlib import closing, contextmanager
 
 from recorder import ENTITY_ID, split_entity_ids
@@ -16,7 +17,7 @@ class JobCancelled(Exception):
 
 
 class JobControl:
-    def __init__(self, job_id, operation, applying, backend, pausable=False):
+    def __init__(self, job_id, operation, applying, backend, pausable=False, scannable=False):
         self.id = job_id
         self.operation = operation
         self.applying = applying
@@ -32,6 +33,12 @@ class JobControl:
         self.cancellable = True
         self.stage = "starting"
         self.progress = None
+        self.scannable = scannable or pausable
+        self.scan_started = False
+        self.pending_entities = OrderedDict()
+        self.current_entity = None
+        self.entities_done = 0
+        self.next_entity = None
 
     def check(self):
         if self.cancelled.is_set():
@@ -76,23 +83,61 @@ class JobControl:
                 logging.info("Job %s: resumed", self.id)
             return True
 
-    def begin_entity(self, done, total, entity):
+    def _update_progress(self):
+        self.next_entity = next(iter(self.pending_entities), None)
+        if self.scan_started:
+            total = self.entities_done + len(self.pending_entities) + (self.current_entity is not None)
+            self.progress = (self.entities_done, total, self.current_entity) if total else None
+
+    def prioritize_entity(self, entity):
+        with self.condition:
+            if not self.scannable or not self.cancellable or self.cancelled.is_set():
+                return False
+            if entity != self.current_entity:
+                self.pending_entities[entity] = None
+                self.pending_entities.move_to_end(entity, last=False)
+                self._update_progress()
+            return True
+
+    def prepare_scan(self, entities):
         with self.condition:
             self.check()
-            while self.pause_state != "running":
+            self.scan_started = True
+            for entity in entities:
+                self.pending_entities.setdefault(entity, None)
+            self._update_progress()
+
+    def take_entity(self):
+        with self.condition:
+            self.check()
+            while self.pending_entities and self.pause_state != "running":
                 if self.pause_state == "requested":
                     self.pause_state = "paused"
-                    logging.info("Job %s: paused before the next entity (%s/%s done)", self.id, done, total)
+                    logging.info("Job %s: paused before the next entity (%s done)", self.id, self.entities_done)
                 self.condition.wait()
                 self.check()
-            self.progress = (done, total, entity)
+            if not self.pending_entities:
+                self._finish()
+                return None
+            self.current_entity, _ = self.pending_entities.popitem(last=False)
+            self._update_progress()
+            return self.current_entity
+
+    def complete_entity(self):
+        with self.condition:
+            self.entities_done += 1
+            self.current_entity = None
+            self._update_progress()
+
+    def _finish(self):
+        self.cancellable = False
+        self.pause_state = "running"
+        self.stage = "finishing"
 
     def finish(self):
         with self.lock:
             self.check()
-            self.cancellable = False
-            self.pause_state = "running"
-            self.stage = "finishing"
+            self._finish()
 
     @contextmanager
     def phase(self, stage):
@@ -112,6 +157,8 @@ class JobControl:
                 "backend": self.backend, "started": self.started, "stage": self.stage,
                 "cancellable": self.cancellable and not self.cancelled.is_set(),
                 "cancelling": self.cancelled.is_set(),
+                "accepts_entities": self.scannable and self.cancellable and not self.cancelled.is_set(),
+                "next_entity": self.next_entity,
                 "pausable": self.pausable and self.cancellable and not self.cancelled.is_set(),
                 "pause_state": self.pause_state,
                 "progress": dict(zip(("done", "total", "entity"), progress)) if progress else None}

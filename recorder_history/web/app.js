@@ -145,13 +145,21 @@ $("expand-entities").addEventListener("click", async () => {
   }
 });
 
-async function run(payload) {
-  const { job } = await jsonResponse(await fetch("./api/jobs", {
+function postJson(url, payload) {
+  return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Recorder-Request": "1" },
     body: JSON.stringify(payload),
-  }));
+  }).then(jsonResponse);
+}
+
+async function run(payload) {
+  const { job } = await postJson("./api/jobs", payload);
   refreshActive();
+  return waitForJob(job);
+}
+
+async function waitForJob(job) {
   for (;;) {
     const data = await jsonResponse(await fetch(`./api/jobs/${encodeURIComponent(job)}`));
     if (!data.pending) return data;
@@ -757,11 +765,18 @@ let inventoryError;
 let inventoryLoadError;
 let inventorySummary;
 let inventorySearchTimer;
+const refreshingEntities = new Set();
 
 function updateInventoryControls() {
-  const disabled = busy || Boolean(active);
+  const disabled = busy || Boolean(active) || refreshingEntities.size > 0;
   for (const id of ["discover-entities", "scan-missing", "scan-all"]) $(id).disabled = disabled;
-  for (const button of $("inventory-table").querySelectorAll("[data-scan-entity]")) button.disabled = disabled;
+  for (const button of $("inventory-table").querySelectorAll("[data-scan-entity]")) {
+    const { scanEntity, unmeasured } = button.dataset;
+    button.disabled = refreshingEntities.has(scanEntity)
+      || (active ? !active.accepts_entities || active.progress?.entity === scanEntity : busy);
+    labelIcon(button, t(active?.accepts_entities ? "inventoryPrioritize"
+      : unmeasured ? "inventoryFetchOne" : "inventoryScanOne"));
+  }
 }
 
 function renderInventoryProgress() {
@@ -776,6 +791,9 @@ function renderInventoryProgress() {
     : job.pause_state === "paused" ? "inventoryPaused"
       : job.pause_state === "requested" ? "inventoryPauseRequested" : undefined;
   $("inventory-progress-label").textContent = state ? `${t(state)} · ${progressText}` : progressText;
+  const next = $("inventory-next-entity");
+  next.hidden = !job.next_entity || job.cancelling;
+  next.textContent = job.next_entity ? t("inventoryNextEntity", { entity: job.next_entity }) : "";
   pause.hidden = !job.pausable;
   pause.disabled = changingPause || cancelling;
   pause.textContent = resume ? "▶" : "Ⅱ";
@@ -802,8 +820,9 @@ function renderInventory() {
       .map((key) => t(key)), inventory.entities.map((row) => {
       const actions = document.createElement("div");
       actions.className = "history-actions";
-      const scan = iconButton("⟳", "inventoryScanOne", () => scanInventory("single", row.entity));
-      scan.dataset.scanEntity = "";
+      const scan = iconButton("⟳", "inventoryScanOne", () => refreshInventoryEntity(row.entity));
+      scan.dataset.scanEntity = row.entity;
+      if (row.measured == null) scan.dataset.unmeasured = "true";
       actions.append(iconButton("↗", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan);
       return [entityCell(row.entity), row.entries == null ? "—" : num.format(row.entries),
         row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
@@ -855,6 +874,28 @@ async function scanInventory(mode, entity) {
   } finally {
     setBusy(false);
     refreshInventory();
+    refreshActive();
+    refreshHistory();
+  }
+}
+
+async function refreshInventoryEntity(entity) {
+  if (refreshingEntities.has(entity) || (active ? !active.accepts_entities : busy)) return;
+  refreshingEntities.add(entity);
+  inventoryError = undefined;
+  inventorySummary = undefined;
+  updateInventoryControls();
+  try {
+    const response = await postJson("./api/inventory/refresh", { entity });
+    active = response.active;
+    renderActive();
+    if (!response.queued) inventorySummary = await waitForJob(response.job);
+  } catch (error) {
+    inventoryError = { key: error.message, values: { detail: error.cause } };
+  } finally {
+    refreshingEntities.delete(entity);
+    if (!active?.accepts_entities || inventorySummary) refreshInventory();
+    renderInventory();
     refreshActive();
     refreshHistory();
   }

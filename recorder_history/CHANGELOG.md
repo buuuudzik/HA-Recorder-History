@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.6.5
+
+- Prioritize an entity from the inventory without stopping an ongoing scan.
+- Ustawianie priorytetu encji w wykazie podczas trwającego skanowania.
+
 ## 0.6.4
 
 - Separate Analysis, Entity inventory, and Operation history tabs with independently scrollable tables.

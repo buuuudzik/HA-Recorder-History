@@ -171,7 +171,10 @@ const messages = {
     "cannotChangePause": "This operation can no longer be paused or resumed.",
     "analysisTab": "Analysis",
     "resultsTable": "Results table",
-    "sampleTable": "Sample entries table"
+    "sampleTable": "Sample entries table",
+    "inventoryPrioritize": "Measure this entity next",
+    "inventoryFetchOne": "Measure this entity",
+    "inventoryNextEntity": "Next in queue ({entity})"
   },
   "pl": {
     "language": "Język",
@@ -343,6 +346,9 @@ const messages = {
     "cannotChangePause": "Tej operacji nie można już wstrzymać ani wznowić.",
     "analysisTab": "Analiza",
     "resultsTable": "Tabela wyników",
-    "sampleTable": "Tabela przykładowych wpisów"
+    "sampleTable": "Tabela przykładowych wpisów",
+    "inventoryPrioritize": "Zmierz tę encję jako następną",
+    "inventoryFetchOne": "Pobierz dane tej encji",
+    "inventoryNextEntity": "Następna w kolejce ({entity})"
   }
 };

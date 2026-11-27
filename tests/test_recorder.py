@@ -343,22 +343,24 @@ class RecorderTest(unittest.TestCase):
 
         with ThreadPoolExecutor(max_workers=1) as worker:
             job = JobControl("pause", "inventory", False, "SQLite", pausable=True)
-            job.begin_entity(0, 3, "sensor.first")
+            job.prepare_scan(["sensor.first", "sensor.second", "sensor.third"])
+            self.assertEqual(job.take_entity(), "sensor.first")
             self.assertTrue(job.set_paused(True))
             self.assertEqual(job.snapshot()["progress"]["entity"], "sensor.first")
-            job.progress = (1, 3, None)
-            next_entity = worker.submit(job.begin_entity, 1, 3, "sensor.second")
+            job.complete_entity()
+            next_entity = worker.submit(job.take_entity)
             try:
                 wait_for_state(job, "paused")
                 self.assertFalse(next_entity.done())
                 self.assertEqual(job.snapshot()["progress"]["done"], 1)
             finally:
                 job.set_paused(False)
-            next_entity.result(timeout=2)
+            self.assertEqual(next_entity.result(timeout=2), "sensor.second")
             self.assertEqual(job.snapshot()["progress"]["entity"], "sensor.second")
 
             self.assertTrue(job.set_paused(True))
-            third = worker.submit(job.begin_entity, 2, 3, "sensor.third")
+            job.complete_entity()
+            third = worker.submit(job.take_entity)
             try:
                 wait_for_state(job, "paused")
             finally:
@@ -366,3 +368,26 @@ class RecorderTest(unittest.TestCase):
             with self.assertRaises(JobCancelled):
                 third.result(timeout=2)
             self.assertFalse(job.set_paused(False))
+
+
+    def test_inventory_priority_reorders_and_extends_queue_without_duplicates(self):
+        job = JobControl("priority", "inventory", False, "SQLite", scannable=True)
+        self.assertTrue(job.prioritize_entity("sensor.early"))
+        job.prepare_scan(["sensor.early", "sensor.first", "sensor.second", "sensor.third"])
+        self.assertEqual(job.take_entity(), "sensor.early")
+        self.assertTrue(job.prioritize_entity("sensor.early"))
+        self.assertTrue(job.prioritize_entity("sensor.third"))
+        self.assertEqual(job.snapshot()["next_entity"], "sensor.third")
+        self.assertEqual(job.snapshot()["progress"]["total"], 4)
+        job.complete_entity()
+
+        self.assertEqual(job.take_entity(), "sensor.third")
+        self.assertTrue(job.prioritize_entity("sensor.early"))
+        self.assertEqual(job.snapshot()["progress"]["total"], 5)
+        job.complete_entity()
+        for entity in ("sensor.early", "sensor.first", "sensor.second"):
+            self.assertEqual(job.take_entity(), entity)
+            job.complete_entity()
+        self.assertIsNone(job.take_entity())
+        self.assertFalse(job.prioritize_entity("sensor.late"))
+        self.assertEqual(job.snapshot()["progress"], {"done": 5, "total": 5, "entity": None})

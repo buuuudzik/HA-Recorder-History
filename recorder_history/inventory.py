@@ -85,12 +85,12 @@ class Inventory:
             with control.phase("inventoryDiscovering" if mode == "discover" else "inventoryCollecting"):
                 all_entities, pending, discovered = self.discover(control)
             selected = {"all": all_entities, "missing": pending, "discover": []}[mode]
-        total = len(selected)
-        if total:
+        if mode == "discover":
+            control.finish()
+        else:
+            control.prepare_scan(selected)
             with control.phase("inventoryScanning"):
-                for done, entity in enumerate(selected):
-                    control.begin_entity(done, total, entity)
+                while (entity := control.take_entity()) is not None:
                     self.measure(entity, control)
-                    control.progress = (done + 1, total, None)
-        control.finish()
-        return {"scanned": total, "discovered": discovered}
+                    control.complete_entity()
+        return {"scanned": control.entities_done, "discovered": discovered}
