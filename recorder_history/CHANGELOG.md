@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.11
+
+- Suggest entities by ID or display name in analysis, schedule, and inventory fields.
+
 ## 0.9.10
 
 - Show the latest saved full-entity inventory measurement next to each schedule.

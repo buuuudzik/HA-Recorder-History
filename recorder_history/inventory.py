@@ -89,6 +89,11 @@ class Inventory:
                 "total": totals["total"], "pending": totals["total"] - totals["measured"],
                 "small": totals["small"], "medium": totals["medium"], "large": totals["large"]}
 
+    def entity_ids(self):
+        with self.history.connect() as db:
+            rows = db.execute("SELECT entity FROM inventory WHERE catalog = ? ORDER BY entity", (self.key,))
+            return [row["entity"] for row in rows]
+
     def measurements(self, entities):
         identifiers = sorted(set(entities))
         measured = {}

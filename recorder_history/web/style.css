@@ -358,3 +358,19 @@ dialog::backdrop { background: #06171999; }
 }
 
 .schedule-entity-estimate { display: block; color: var(--muted); font-size: .77rem; overflow-wrap: anywhere; }
+
+
+.entity-search { position: relative; display: block; min-width: 0; }
+.entity-search > :is(input, textarea) { width: 100%; }
+.entity-search-results {
+  position: absolute; inset: calc(100% + .25rem) 0 auto; z-index: 6;
+  display: grid; max-height: min(40dvh, 17rem); overflow: auto;
+  background: var(--surface); border: 1px solid var(--input-line); border-radius: .5rem; box-shadow: var(--shadow);
+}
+.entity-search-results [role="option"] { display: grid; padding: .4rem .55rem; cursor: pointer; overflow-wrap: anywhere; }
+.entity-search-results [role="option"] span { color: var(--muted); font-size: .84rem; }
+.entity-search-results [role="option"]:hover,
+.entity-search-results [aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+@media (max-width: 630px) {
+  .inventory-filters > .entity-search { grid-column: 1 / -1; }
+}

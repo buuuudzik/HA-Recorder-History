@@ -349,6 +349,140 @@ function copyEntityButton(entity) {
 }
 
 let entityNames = new Map();
+let entitySearchIndex = [];
+
+function foldEntitySearch(value) {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ł", "l");
+}
+
+function indexEntitySearch(entities) {
+  const ids = new Set([...entityNames.keys(), ...entities]);
+  entitySearchIndex = [...ids].sort().map((id) => {
+    const name = entityNames.get(id) ?? "";
+    return { id, name, searchId: foldEntitySearch(id), searchName: foldEntitySearch(name) };
+  });
+}
+
+function entitySuggestions(query) {
+  const needle = foldEntitySearch(query);
+  const scored = [];
+  for (const item of entitySearchIndex) {
+    const { searchId, searchName } = item;
+    const rank = searchId === needle || searchName === needle ? 0
+      : searchId.startsWith(needle) || searchName.startsWith(needle) ? 1
+      : searchId.includes(needle) || searchName.includes(needle) ? 2 : -1;
+    if (rank !== -1) scored.push({ ...item, rank });
+  }
+  return scored.sort((left, right) => left.rank - right.rank).slice(0, 8);
+}
+
+function entityInputRange(field, multiple) {
+  const value = field.value;
+  if (!multiple) return { start: 0, end: value.length, query: value.trim() };
+
+  const cursor = field.selectionStart ?? value.length;
+  const before = value.slice(0, cursor);
+  const start = Math.max(before.lastIndexOf(","), before.lastIndexOf("\n")) + 1;
+  const nextDelimiter = value.slice(cursor).search(/[,\n]/);
+  const end = nextDelimiter === -1 ? value.length : cursor + nextDelimiter;
+  const token = value.slice(start, end);
+  const content = token.trim();
+  const first = start + token.length - token.trimStart().length;
+  return { start: first, end: first + content.length, query: content };
+}
+
+function enableEntitySearch(field, multiple = false) {
+  const wrapper = document.createElement("span");
+  wrapper.className = "entity-search";
+  const list = document.createElement("span");
+  list.id = `${field.id}-suggestions`;
+  list.className = "entity-search-results";
+  list.setAttribute("role", "listbox");
+  list.dataset.ariaLabel = "entitySuggestions";
+  list.hidden = true;
+  field.before(wrapper);
+  wrapper.append(field, list);
+  field.setAttribute("role", "combobox");
+  field.setAttribute("aria-autocomplete", "list");
+  field.setAttribute("aria-controls", list.id);
+  field.setAttribute("aria-expanded", "false");
+  field.setAttribute("autocomplete", "off");
+
+  let matches = [];
+  let activeIndex = -1;
+  function close() {
+    list.hidden = true;
+    activeIndex = -1;
+    field.setAttribute("aria-expanded", "false");
+    field.removeAttribute("aria-activedescendant");
+  }
+  function highlight(index) {
+    activeIndex = index;
+    for (const [i, option] of [...list.children].entries()) {
+      option.setAttribute("aria-selected", String(i === index));
+    }
+    const current = list.children[index];
+    field.setAttribute("aria-activedescendant", current.id);
+    current.scrollIntoView({ block: "nearest" });
+  }
+  function select(item) {
+    const { start, end } = entityInputRange(field, multiple);
+    field.setRangeText(item.id, start, end, "end");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    close();
+  }
+  function update() {
+    const { query } = entityInputRange(field, multiple);
+    matches = query && !/[*?]/.test(query) ? entitySuggestions(query) : [];
+    close();
+    list.replaceChildren();
+    for (const [index, item] of matches.entries()) {
+      const option = document.createElement("span");
+      option.id = `${list.id}-${index}`;
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", "false");
+      if (item.name && item.name !== item.id) option.append(textElement("strong", item.name));
+      option.append(textElement("span", item.id));
+      option.addEventListener("pointerdown", (event) => event.preventDefault());
+      option.addEventListener("click", () => select(item));
+      list.append(option);
+    }
+    if (matches.length) {
+      list.hidden = false;
+      field.setAttribute("aria-expanded", "true");
+    }
+  }
+  field.addEventListener("focus", update);
+  field.addEventListener("click", update);
+  field.addEventListener("input", (event) => { if (!event.isComposing) update(); });
+  field.addEventListener("compositionend", update);
+  field.addEventListener("blur", close);
+  field.addEventListener("keyup", (event) => {
+    if (multiple && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) update();
+  });
+  field.addEventListener("keydown", (event) => {
+    if (event.isComposing || list.hidden) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = activeIndex < 0 ? (event.key === "ArrowDown" ? 0 : matches.length - 1)
+        : (activeIndex + (event.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length;
+      highlight(next);
+    } else if (event.key === "Enter" && activeIndex >= 0) {
+      event.preventDefault();
+      select(matches[activeIndex]);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  });
+  return () => { if (document.activeElement === field) update(); };
+}
+
+const entitySearchInputs = [
+  enableEntitySearch($("entities"), true),
+  enableEntitySearch($("schedule-entity")),
+  enableEntitySearch($("inventory-search")),
+];
 
 function showEntityName(element) {
   const name = entityNames.get(element.dataset.entityName);
@@ -366,8 +500,10 @@ function entityName(entity) {
 
 async function loadEntityNames() {
   try {
-    const { names } = await jsonResponse(await fetch("./api/entity-names"));
+    const { names, entities = [] } = await jsonResponse(await fetch("./api/entity-names"));
     entityNames = new Map(Object.entries(names));
+    indexEntitySearch(entities);
+    for (const update of entitySearchInputs) update();
     for (const element of document.querySelectorAll("[data-entity-name]")) showEntityName(element);
     if (currentTab === "schedules") renderSchedules();
     renderHistory();

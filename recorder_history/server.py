@@ -268,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/schedules":
             self.send_json(200, self.server.schedule_overview())
         elif path == "/api/entity-names":
-            self.send_json(200, {"names": get_entity_names()})
+            self.send_json(200, {"names": get_entity_names(), "entities": self.server.inventory.entity_ids()})
         elif path == "/api/repack":
             try:
                 self.send_json(200, self.server.repack.space())

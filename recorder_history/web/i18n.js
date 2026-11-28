@@ -2,6 +2,7 @@
 
 const messages = {
   "en": {
+    "entitySuggestions": "Entity suggestions",
     "language": "Language",
     "scope": "History range",
     "entityIds": "Entity IDs",
@@ -362,6 +363,7 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "entitySuggestions": "Podpowiedzi encji",
     "language": "Język",
     "scope": "Zakres historii",
     "entityIds": "Identyfikatory encji",
@@ -722,6 +724,7 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "entitySuggestions": "Entitätsvorschläge",
     "language": "Sprache",
     "scope": "Zeitraum",
     "entityIds": "Entitäts-IDs",
@@ -1082,6 +1085,7 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "entitySuggestions": "Suggestions d’entités",
     "language": "Langue",
     "scope": "Période",
     "entityIds": "Identifiants d’entités",
@@ -1442,6 +1446,7 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "entitySuggestions": "Sugerencias de entidades",
     "language": "Idioma",
     "scope": "Intervalo",
     "entityIds": "Identificadores de entidades",
