@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.6
+
+- Queue scheduled cleanup requests persistently and let each schedule skip overlaps, keep one waiting run, or queue every run.
+
 ## 0.9.5
 
 - Generate names for unnamed schedules using the entity name and cleanup settings.

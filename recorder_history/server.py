@@ -17,7 +17,7 @@ from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import Repack, database_size
 from recorder import CleanupPreviews, ENTITY_ID, OPERATIONS, expand_entities, run
-from schedules import Schedules, next_run
+from schedules import Schedules
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -47,7 +47,7 @@ class Server(ThreadingHTTPServer):
         self.schedule_thread = threading.Thread(target=self.run_schedules, daemon=True)
         self.schedule_thread.start()
 
-    def launch_schedule(self, schedule, scheduled=False, all_history=False):
+    def launch_schedule(self, schedule, queue_id, all_history=False):
         payload = {**schedule["scope"], "direct": True, "schedule_name": schedule["name"],
                    "schedule_id": schedule["id"]}
         days = payload.get("keep_days", 0)
@@ -59,17 +59,18 @@ class Server(ThreadingHTTPServer):
                 payload["end"] = time.time() - days * 86400
             else:
                 payload["all_history"] = True
-        advancement = (schedule["id"], next_run(schedule["rule"], time.time())) if scheduled else None
-        return self.submit(payload, advancement)
+        return self.submit(payload, queue_id)
 
     def dispatch_schedule(self):
         if not self.cleanup:
             return None
         with self.lock:
-            if self.get_active() is None:
-                schedule = self.schedules.due(time.time())
-                if schedule:
-                    return self.launch_schedule(schedule, scheduled=True)
+            active = self.get_active()
+            self.schedules.collect_due(time.time(), active.schedule_id if active else None)
+            if active is None:
+                entry = self.schedules.head()
+                if entry:
+                    return self.launch_schedule(*entry)
         return None
 
     def run_schedules(self):
@@ -88,11 +89,27 @@ class Server(ThreadingHTTPServer):
                 return {"schedule": self.schedules.save(payload)}
             schedule = self.schedules.get(payload.get("id"))
             if action in ("run", "run_all"):
-                return {"job": self.launch_schedule(schedule, all_history=action == "run_all")}
+                if not self.cleanup:
+                    raise RequestError("cleanupForbidden")
+                all_history = action == "run_all"
+                if all_history and schedule["scope"]["operation"] != "simplify":
+                    raise RequestError("scheduleAllSimplifyOnly")
+                active = self.get_active()
+                self.schedules.collect_due(time.time(), active.schedule_id if active else None)
+                queued_id = self.schedules.request(schedule, active.schedule_id if active else None, all_history)
+                if queued_id is None:
+                    return {"skipped": True}
+                if active is None:
+                    entry = self.schedules.head()
+                    if entry and entry[1] == queued_id:
+                        return {"job": self.launch_schedule(*entry)}
+                return {"queued": True}
             if action in ("pause", "resume"):
                 if action == "resume" and not self.cleanup:
                     raise RequestError("cleanupForbidden")
                 self.schedules.enable(schedule, action == "resume")
+            elif action == "clear":
+                self.schedules.clear(schedule)
             elif action == "delete":
                 self.schedules.delete(schedule)
             elif action == "cancel":
@@ -106,7 +123,7 @@ class Server(ThreadingHTTPServer):
     def verify_request(self, request, client_address):
         return client_address[0] == self.ingress_ip
 
-    def submit(self, payload, advancement=None):
+    def submit(self, payload, queue_id=None):
         operation = payload.get("operation")
         if operation not in (*OPERATIONS, "inventory", "repack"):
             raise RequestError("invalidOperation")
@@ -127,7 +144,7 @@ class Server(ThreadingHTTPServer):
             if job.schedule_id:
                 job.schedule_scope = {key: payload[key] for key in ("entities", "delta", "keep_days", "all_history")
                                       if key in payload}
-            self.history.start(job, payload, advancement)
+            self.history.start(job, payload, queue_id)
             if len(self.jobs) >= 32:
                 del self.jobs[next(iter(self.jobs))]
             future = self.worker.submit(self.execute_job, job, payload)

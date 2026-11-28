@@ -242,7 +242,7 @@ class History:
     def index_result(self, db, job_id, saved):
         self.index_entities(db, job_id, (item["entity"] for item in saved.get("entities", [])))
 
-    def start(self, job, payload, advancement=None):
+    def start(self, job, payload, queue_id=None):
         scope = {key: payload[key] for key in ("entities", "delta", "state", "extra_state", "schedule_name")
                  if isinstance(payload.get(key), str)}
         if job.schedule_id and payload.get("all_history") is True:
@@ -262,10 +262,8 @@ class History:
                 VALUES (?, ?, ?, ?, ?, ?, 'running')
             """, (job.id, job.started, job.operation, job.applying, job.backend, json.dumps(scope)))
             self.index_entities(db, job.id, split_entity_ids(scope.get("entities", "")))
-            if advancement:
-                identifier, due = advancement
-                db.execute("UPDATE cleanup_schedules SET enabled = ?, due = ? WHERE id = ?",
-                           (due is not None, due, identifier))
+            if queue_id is not None:
+                db.execute("DELETE FROM cleanup_queue WHERE id = ?", (queue_id,))
 
     def end(self, job_id, status, result=None, error=None, detail=None):
         saved = None if result is None else {key: value for key, value in result.items() if key != "token"}

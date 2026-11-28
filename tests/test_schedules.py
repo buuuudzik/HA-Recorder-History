@@ -12,9 +12,9 @@ from zoneinfo import ZoneInfo
 from unittest.mock import patch
 
 from server import Server
-from schedules import next_run
+from schedules import Schedules, next_run
 from database import RequestError, SQLite
-from jobs import JobCancelled
+from jobs import History, JobCancelled
 from test_recorder import seed
 
 
@@ -30,6 +30,40 @@ class ScheduleTest(unittest.TestCase):
                          datetime(2026, 2, 2, 3, tzinfo=zone))
         rule.update(repeat="once", date="2026-03-29", time="02:30")
         self.assertIsNone(next_run(rule, february))
+
+    def test_queue_order_overlap_and_persistence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "app.sqlite3"
+            history = History(path)
+            store = Schedules(history)
+            scope = {"operation": "simplify", "entities": "sensor.test", "keep_days": 1, "delta": "0.1"}
+            rule = {"repeat": "daily", "timezone": "Europe/Warsaw", "time": "03:00"}
+            entries = {policy: store.save({"name": policy, "scope": scope, "rule": rule, "overlap": policy})
+                       for policy in ("skip", "coalesce", "queue")}
+            now = time.time()
+            with history.connect() as db:
+                db.execute("UPDATE cleanup_schedules SET due = ?", (now - 1,))
+            store.collect_due(now, entries["skip"]["id"])
+            counts = {item["name"]: item["queued"] for item in store.list()}
+            self.assertEqual(counts, {"skip": 0, "coalesce": 1, "queue": 1})
+            self.assertIsNone(store.request(entries["coalesce"], None, True))
+            self.assertIsNone(store.request(entries["skip"], entries["skip"]["id"], False))
+            self.assertIsNotNone(store.request(entries["queue"], entries["queue"]["id"], True))
+
+            store = Schedules(History(path))
+            expected = min(entries["coalesce"]["id"], entries["queue"]["id"])
+            first = store.head()
+            self.assertEqual(first[0]["id"], expected)
+            self.assertFalse(first[2])
+            store.clear(entries["coalesce"])
+            first = store.head()
+            self.assertEqual(first[0]["name"], "queue")
+            self.assertFalse(first[2])
+            with history.connect() as db:
+                db.execute("DELETE FROM cleanup_queue WHERE id = ?", (first[1],))
+            self.assertTrue(store.head()[2])
+            store.enable(entries["queue"], False)
+            self.assertIsNone(store.head())
 
     def test_schedule_and_direct_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -87,6 +121,11 @@ class ScheduleTest(unittest.TestCase):
                     job = server.schedule_action({"action": "run", "id": identifier})["job"]
                     try:
                         self.assertTrue(started.wait(5))
+                        self.assertEqual(server.schedule_action({"action": "run", "id": identifier}), {"queued": True})
+                        self.assertEqual(server.schedule_action({"action": "run", "id": identifier}), {"skipped": True})
+                        self.assertEqual(server.schedules.list()[0]["queued"], 1)
+                        server.schedule_action({"action": "clear", "id": identifier})
+                        self.assertEqual(server.schedules.list()[0]["queued"], 0)
                         server.schedule_action({"action": "cancel", "id": identifier})
                     finally:
                         release.set()

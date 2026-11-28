@@ -38,16 +38,27 @@ class Schedules:
                     id TEXT PRIMARY KEY, definition TEXT NOT NULL, enabled INTEGER NOT NULL, due REAL
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS cleanup_queue (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, schedule_id TEXT NOT NULL,
+                    requested REAL NOT NULL, all_history INTEGER NOT NULL
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS cleanup_queue_schedule ON cleanup_queue (schedule_id)")
+            db.execute("CREATE INDEX IF NOT EXISTS cleanup_queue_requested ON cleanup_queue (requested)")
 
     @staticmethod
     def decode(row):
-        return {**json.loads(row["definition"]), "id": row["id"],
+        return {"overlap": "coalesce", **json.loads(row["definition"]), "id": row["id"],
                 "enabled": bool(row["enabled"]), "due": row["due"]}
 
     def list(self):
         with self.history.connect() as db:
-            rows = db.execute("SELECT * FROM cleanup_schedules ORDER BY due IS NULL, due, id")
-            return [self.decode(row) for row in rows]
+            rows = db.execute("""
+                SELECT s.*, (SELECT COUNT(*) FROM cleanup_queue q WHERE q.schedule_id = s.id) AS queued
+                FROM cleanup_schedules s ORDER BY due IS NULL, due, id
+            """)
+            return [{**self.decode(row), "queued": row["queued"]} for row in rows]
 
     def get(self, identifier):
         if not isinstance(identifier, str):
@@ -60,6 +71,9 @@ class Schedules:
 
     def save(self, payload):
         name = payload.get("name", "")
+        overlap = payload.get("overlap", "coalesce")
+        if overlap not in ("skip", "coalesce", "queue"):
+            raise RequestError("invalidSchedule")
         rule = payload.get("rule")
         scope = payload.get("scope")
         if not isinstance(name, str) or len(name.strip()) > 100 or not isinstance(rule, dict) or not isinstance(scope, dict):
@@ -108,10 +122,11 @@ class Schedules:
         existing = self.get(identifier) if identifier else None
         identifier = existing["id"] if existing else uuid4().hex
         enabled = existing["enabled"] if existing else True
-        definition = {"name": name.strip(), "rule": clean_rule, "scope": options}
+        definition = {"name": name.strip(), "rule": clean_rule, "scope": options, "overlap": overlap}
         with self.history.connect() as db:
             db.execute("INSERT OR REPLACE INTO cleanup_schedules VALUES (?, ?, ?, ?)",
                        (identifier, json.dumps(definition), enabled, due if enabled else None))
+            db.execute("DELETE FROM cleanup_queue WHERE schedule_id = ?", (identifier,))
         return self.get(identifier)
 
     def enable(self, schedule, enabled):
@@ -121,14 +136,59 @@ class Schedules:
         with self.history.connect() as db:
             db.execute("UPDATE cleanup_schedules SET enabled = ?, due = ? WHERE id = ?",
                        (enabled, due, schedule["id"]))
+            if not enabled:
+                db.execute("DELETE FROM cleanup_queue WHERE schedule_id = ?", (schedule["id"],))
 
     def delete(self, schedule):
         with self.history.connect() as db:
+            db.execute("DELETE FROM cleanup_queue WHERE schedule_id = ?", (schedule["id"],))
             db.execute("DELETE FROM cleanup_schedules WHERE id = ?", (schedule["id"],))
 
-    def due(self, now):
+    def clear(self, schedule):
+        with self.history.connect() as db:
+            db.execute("DELETE FROM cleanup_queue WHERE schedule_id = ?", (schedule["id"],))
+
+    @staticmethod
+    def enqueue(db, schedule, requested, active_id, all_history=False):
+        identifier = schedule["id"]
+        policy = schedule["overlap"]
+        if policy != "queue":
+            pending = db.execute("SELECT 1 FROM cleanup_queue WHERE schedule_id = ? LIMIT 1",
+                                 (identifier,)).fetchone()
+            if pending or (policy == "skip" and identifier == active_id):
+                return None
+        cursor = db.execute("INSERT INTO cleanup_queue (schedule_id, requested, all_history) VALUES (?, ?, ?)",
+                            (identifier, requested, all_history))
+        return cursor.lastrowid
+
+    def request(self, schedule, active_id, all_history):
+        with self.history.connect() as db:
+            return self.enqueue(db, schedule, time.time(), active_id, all_history)
+
+    def collect_due(self, now, active_id):
+        with self.history.connect() as db:
+            for _ in range(100):
+                row = db.execute("""
+                    SELECT * FROM cleanup_schedules WHERE enabled = 1 AND due <= ?
+                    ORDER BY due, id LIMIT 1
+                """, (now,)).fetchone()
+                if row is None:
+                    break
+                schedule = self.decode(row)
+                self.enqueue(db, schedule, schedule["due"], active_id)
+                # Limit missed occurrences to one after downtime unless explicitly configured to queue all.
+                after = schedule["due"] if schedule["overlap"] == "queue" else now
+                due = next_run(schedule["rule"], after)
+                db.execute("UPDATE cleanup_schedules SET enabled = ?, due = ? WHERE id = ?",
+                           (due is not None, due, schedule["id"]))
+
+    def head(self):
         with self.history.connect() as db:
             row = db.execute("""
-                SELECT * FROM cleanup_schedules WHERE enabled = 1 AND due <= ? ORDER BY due LIMIT 1
-            """, (now,)).fetchone()
-        return self.decode(row) if row else None
+                SELECT s.*, q.id AS queue_id, q.all_history
+                FROM cleanup_queue q JOIN cleanup_schedules s ON s.id = q.schedule_id
+                ORDER BY q.requested, q.id LIMIT 1
+            """).fetchone()
+        if row:
+            return self.decode(row), row["queue_id"], bool(row["all_history"])
+        return None

@@ -1726,6 +1726,9 @@ function renderSchedules() {
     $(`schedule-${field}`).required = repeat === mode;
     $(`schedule-${field}`).disabled = !cleanupAllowed || scheduleBusy || repeat !== mode;
   }
+  $("schedule-overlap-hint").textContent = t({
+    skip: "scheduleOverlapSkipHint", coalesce: "scheduleOverlapCoalesceHint", queue: "scheduleOverlapQueueHint",
+  }[$("schedule-overlap").value]);
   $("schedule-reset").hidden = !editingSchedule;
   if (!schedules.length) {
     $("schedule-table").replaceChildren();
@@ -1738,7 +1741,7 @@ function renderSchedules() {
       actions.className = "history-actions";
       const add = (label, callback, disabled = false) => {
         const icons = { scheduleEdit: "edit", scheduleRun: "play", scheduleRunAll: "chart",
-          schedulePause: "pause", scheduleResume: "refresh", cancelJob: "close", scheduleDelete: "trash" };
+          schedulePause: "pause", scheduleResume: "refresh", cancelJob: "close", scheduleDelete: "trash", scheduleClearQueue: "close" };
         const button = iconButton(icons[label], label, callback, label === "scheduleDelete" || label === "cancelJob");
         button.disabled = disabled || scheduleBusy;
         actions.append(button);
@@ -1766,6 +1769,13 @@ function renderSchedules() {
       if (active?.schedule_id === item.id && active.cancellable) {
         add("cancelJob", () => scheduleAction({ action: "cancel", id: item.id }));
       }
+      if (item.queued) {
+        add("scheduleClearQueue", () => {
+          if (window.confirm(t("scheduleClearConfirm", { count: item.queued }))) {
+            scheduleAction({ action: "clear", id: item.id });
+          }
+        });
+      }
       add("scheduleDelete", () => {
         if (window.confirm(t("scheduleDeleteConfirm"))) scheduleAction({ action: "delete", id: item.id });
       });
@@ -1775,7 +1785,9 @@ function renderSchedules() {
       const scope = allHistory ? t("scheduleAllDedupe") : t("historyKeepDays", { days: item.scope.keep_days });
       return [scheduleDisplayName(item.name, item.scope), entityCell(item.scope.entities), `${t(operationKeys[item.scope.operation])} · ${scope}`,
         [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · "),
-        item.enabled && item.due ? localDate(item.due) : t("scheduleInactive"), actions];
+        [item.enabled && item.due ? localDate(item.due) : t("scheduleInactive"),
+          active?.schedule_id === item.id ? t("historyRunning") : "",
+          item.queued ? t("scheduleQueuedCount", { count: item.queued }) : ""].filter(Boolean).join(" · "), actions];
     }));
 }
 
@@ -1784,6 +1796,7 @@ function editSchedule(item) {
   scheduleForm.reset();
   if (item) {
     const { scope, rule } = item;
+    $("schedule-overlap").value = item.overlap;
     $("schedule-all-history").checked = scope.operation === "simplify" && (scope.all_history || scope.keep_days === 0);
     for (const [name, value] of Object.entries({ name: item.name, entity: scope.entities, operation: scope.operation,
       days: scope.keep_days, delta: scope.delta ?? "0", state: scope.extra_state ?? "", repeat: rule.repeat,
@@ -1816,8 +1829,8 @@ async function scheduleAction(payload) {
     const response = await postJson("./api/schedules", payload);
     if (payload.action === "save" || (payload.action === "delete" && editingSchedule?.id === payload.id)) editSchedule();
     if (["run", "run_all"].includes(payload.action)) {
-      scheduleStatus = { key: "scheduleStarted" };
-      waitForJob(response.job).catch(() => {}).finally(() => {
+      scheduleStatus = { key: response.skipped ? "scheduleRunSkipped" : response.queued ? "scheduleRunQueued" : "scheduleStarted" };
+      if (response.job) waitForJob(response.job).catch(() => {}).finally(() => {
         refreshHistory();
         refreshActive();
         loadSchedules();
@@ -1847,6 +1860,7 @@ for (const field of ["schedule-entity", "schedule-days", "schedule-delta", "sche
   });
 }
 $("schedule-repeat").addEventListener("change", renderSchedules);
+$("schedule-overlap").addEventListener("change", renderSchedules);
 $("schedule-reset").addEventListener("click", () => editSchedule());
 scheduleForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -1856,7 +1870,7 @@ scheduleForm.addEventListener("submit", (event) => {
   const confirmation = operation === "purge" && days === 0 ? "scheduleSavePurgeAllConfirm" : "scheduleSaveConfirm";
   if (!window.confirm(t(confirmation, { entity: $("schedule-entity").value }))) return;
   scheduleAction({
-    action: "save", id: editingSchedule?.id, name: $("schedule-name").value,
+    action: "save", id: editingSchedule?.id, name: $("schedule-name").value, overlap: $("schedule-overlap").value,
     scope: { entities: $("schedule-entity").value, operation, all_history: allHistory,
       keep_days: allHistory && (!Number.isInteger(days) || days < 0 || days > 365000) ? 30 : days, delta: $("schedule-delta").value.trim().replace(",", "."),
       extra_state: $("schedule-state").value },

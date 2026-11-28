@@ -282,7 +282,15 @@
                 <label id="schedule-date-field" class="schedule-wide"><span data-i18n="scheduleDate">Date</span><input id="schedule-date" type="date"></label>
                 <label id="schedule-weekday-field" class="schedule-wide" hidden><span data-i18n="scheduleWeekday">Day of week</span><select id="schedule-weekday"></select></label>
                 <label id="schedule-monthday-field" class="schedule-wide" hidden><span data-i18n="scheduleMonthday">Day of month</span><input id="schedule-monthday" type="number" min="1" max="31" value="1"></label>
+                <label class="schedule-wide"><span data-i18n="scheduleOverlap">Repeated requests for this schedule</span>
+                  <select id="schedule-overlap" aria-describedby="schedule-overlap-hint">
+                    <option value="skip" data-i18n="scheduleOverlapSkip">Skip duplicates</option>
+                    <option value="coalesce" data-i18n="scheduleOverlapCoalesce" selected>Keep one waiting run</option>
+                    <option value="queue" data-i18n="scheduleOverlapQueue">Queue every run</option>
+                  </select>
+                </label>
               </div>
+              <p class="hint" id="schedule-overlap-hint"></p>
               <p class="hint" id="schedule-zone"></p>
             </fieldset>
           </div>
