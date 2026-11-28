@@ -1085,6 +1085,12 @@ function iconButton(icon, key, action, danger = false) {
   return button;
 }
 
+function runningBadge() {
+  const badge = textElement("span", t("historyRunning"));
+  badge.className = "running-badge";
+  return badge;
+}
+
 function renderHistory() {
   const entity = showAllHistory ? undefined : enteredEntity;
   $("history-title").textContent = entity ? t("entityHistoryTitle", { entity }) : t("historyTitle");
@@ -1107,7 +1113,7 @@ function renderHistory() {
           actions.append(iconButton("trash", "historyDelete", (button) => removeHistory(entry.id, button), true));
         }
         const state = document.createElement("div");
-        state.append(textElement("div", t(statusKeys[entry.status])));
+        state.append(entry.status === "running" ? runningBadge() : textElement("div", t(statusKeys[entry.status])));
         if (entry.stale) state.append(textElement("small", t("possiblyStale")));
         return [localDate(entry.started), operationLabel(entry), state,
           entry.duration == null ? "—" : durationLabel(entry.duration), actions];
@@ -2017,10 +2023,13 @@ function renderSchedules() {
       const day = rule.repeat === "weekly" ? weekday.options[rule.weekday].textContent
         : rule.repeat === "monthly" ? num.format(rule.monthday) : (rule.date ?? "");
       const scope = allHistory ? t("scheduleAllDedupe") : t("historyKeepDays", { days: item.scope.keep_days });
-      return [scheduleDisplayName(item.name, item.scope), scheduleEntityCell(item), `${t(operationKeys[item.scope.operation])} · ${scope}`,
+      const name = document.createElement("div");
+      name.className = "schedule-row-name";
+      name.append(textElement("span", scheduleDisplayName(item.name, item.scope)));
+      if (active?.schedule_id === item.id) name.prepend(runningBadge());
+      return [name, scheduleEntityCell(item), `${t(operationKeys[item.scope.operation])} · ${scope}`,
         [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · "),
         [item.enabled && item.due ? localDate(item.due) : t("scheduleInactive"),
-          active?.schedule_id === item.id ? t("historyRunning") : "",
           item.queued ? t("scheduleQueuedCount", { count: item.queued }) : ""].filter(Boolean).join(" · "), actions];
     }));
 }

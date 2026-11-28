@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.13
+
+- Highlight running schedules and their status in the schedule list and operation history.
+
 ## 0.9.12
 
 - Show today’s numeric minimum and maximum on demand in the entity inventory.

@@ -383,3 +383,19 @@ dialog::backdrop { background: #06171999; }
   padding: .42rem .65rem; background: var(--ink); color: var(--surface);
   border-radius: .45rem; box-shadow: var(--shadow); font-size: .84rem; overflow-wrap: anywhere;
 }
+
+.running-badge {
+  display: inline-flex; align-items: center; gap: .35rem; width: fit-content;
+  padding: .1rem .48rem; border-radius: 1rem; border: 1px solid currentColor;
+  background: var(--large-soft); color: var(--large-ink); font-size: .78rem; font-weight: 700; white-space: nowrap;
+}
+.running-badge::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
+.schedule-row-name { display: grid; gap: .3rem; }
+#schedule-table tbody tr:has(.running-badge) { background: color-mix(in srgb, var(--large-soft) 63%, var(--surface)); }
+#schedule-table tr:has(.running-badge) .schedule-row-name { font-weight: 700; }
+@media (min-width: 631px) {
+  #schedule-table tr:has(.running-badge) td:first-child { box-shadow: inset .24rem 0 var(--large-ink); padding-inline-start: .7rem; }
+}
+@media (max-width: 630px) {
+  #schedule-table tr:has(.running-badge) { box-shadow: inset .24rem 0 var(--large-ink); }
+}
