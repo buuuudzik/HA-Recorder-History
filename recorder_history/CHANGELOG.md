@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.1
+
+- Add quick date ranges for the current year, the previous two calendar years, and all history.
+
 ## 0.9.0
 
 - Add persistent cleanup schedules with calendar recurrence, manual runs, cancellation and history.

@@ -130,6 +130,9 @@ input, textarea, select {
 input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--accent); }
 textarea { resize: vertical; display: block; }
 .grid, .metrics { display: grid; gap: .55rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.date-presets { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
+.date-presets button { margin: 0; padding: .25rem .6rem; background: var(--muted-surface); color: var(--ink); border: 1px solid var(--line); }
+.date-presets button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
 #date-settings { margin-top: .55rem; }
 .hint { font-size: .84rem; color: var(--muted); }
 button {

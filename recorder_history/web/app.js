@@ -119,6 +119,7 @@ function applyLanguage(selected) {
   renderRepack();
   renderSchedules();
   $("time-info").textContent = t("timeHint", { timezone });
+  renderDatePresets();
   showOperation();
   renderCurrentResult();
   renderActive();
@@ -160,10 +161,43 @@ function showOperation() {
   $("direct-cleanup").hidden = operation === "report" || !cleanupAllowed;
   $("keep-days").required = operation === "purge";
   $("date-settings").hidden = operation === "purge";
+  $("date-presets").hidden = operation === "purge";
   $("time-info").hidden = operation === "purge";
   $("entities").setAttribute("aria-required", String(operation !== "report"));
   $("expand-entities").disabled = busy || !/[*?]/.test($("entities").value);
   $("submit").textContent = operation === "report" ? t("generate") : t("preview");
+}
+
+function renderDatePresets() {
+  const year = new Date().getFullYear();
+  const ranges = [
+    ...[year, year - 1, year - 2].map((value) => ({
+      label: String(value), start: `${value}-01-01T00:00`, end: `${value + 1}-01-01T00:00`,
+    })),
+    { label: t("allDates"), start: "", end: "" },
+  ];
+  $("date-presets").replaceChildren(...ranges.map(({ label, start, end }) => {
+    const button = textElement("button", label);
+    button.type = "button";
+    button.dataset.start = start;
+    button.dataset.end = end;
+    button.addEventListener("click", () => {
+      $("start").value = start;
+      $("end").value = end;
+      invalidate();
+      updateDatePresets();
+    });
+    return button;
+  }));
+  updateDatePresets();
+}
+
+function updateDatePresets() {
+  for (const button of $("date-presets").children) {
+    button.disabled = busy;
+    button.setAttribute("aria-pressed", String(button.dataset.start === $("start").value
+      && button.dataset.end === $("end").value));
+  }
 }
 
 function dateValue(id) {
@@ -506,6 +540,7 @@ function setBusy(value) {
   busy = value;
   for (const field of form.elements) field.disabled = value;
   if (!value) showOperation();
+  updateDatePresets();
   $("delete").disabled = value;
   $("direct-cleanup").disabled = value;
   $("repeat-purge").disabled = value;
@@ -568,6 +603,7 @@ for (const [index, name] of tabs.entries()) {
 }
 
 form.addEventListener("input", () => {
+  updateDatePresets();
   invalidate();
   showOperation();
 });
