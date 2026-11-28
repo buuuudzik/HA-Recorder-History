@@ -227,6 +227,29 @@ def number(value):
     return result if result.is_finite() and (not result or abs(result.adjusted()) <= 300) else None
 
 
+def entity_extrema(backend, entity, start, end):
+    if not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity):
+        raise RequestError("invalidEntities")
+    if (not all(isinstance(value, (float, int)) and 0 <= value <= 253402300799 for value in (start, end))
+            or not 0 < end - start <= 26 * 3600):
+        raise RequestError("invalidRange")
+    minimum = maximum = None
+    with backend.transaction(write=False) as db:
+        with db.stream("""
+            SELECT s.state FROM states_meta m JOIN states s USING (metadata_id)
+            WHERE m.entity_id = ? AND s.last_updated_ts >= ? AND s.last_updated_ts < ?
+        """, (entity, start, end)) as rows:
+            for row in rows:
+                value = number(row["state"])
+                if value is not None:
+                    if minimum is None or value < minimum:
+                        minimum = value
+                    if maximum is None or value > maximum:
+                        maximum = value
+    return {"min": str(minimum) if minimum is not None else None,
+            "max": str(maximum) if maximum is not None else None}
+
+
 def equivalent(row, anchor, delta):
     if row["attrs"] != anchor["attrs"] or row["state"] is None or anchor["state"] is None:
         return False

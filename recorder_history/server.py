@@ -12,11 +12,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from database import DatabaseError, RequestError, from_options
-from ha_recorder import get_entity_names
+from ha_recorder import get_entity_directory
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import Repack, database_size
-from recorder import CleanupPreviews, ENTITY_ID, OPERATIONS, expand_entities, run
+from recorder import CleanupPreviews, ENTITY_ID, OPERATIONS, entity_extrema, expand_entities, run
 from schedules import Schedules
 
 WEB = Path(__file__).with_name("web")
@@ -268,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/schedules":
             self.send_json(200, self.server.schedule_overview())
         elif path == "/api/entity-names":
-            self.send_json(200, {"names": get_entity_names(), "entities": self.server.inventory.entity_ids()})
+            self.send_json(200, {**get_entity_directory(), "entities": self.server.inventory.entity_ids()})
         elif path == "/api/repack":
             try:
                 self.send_json(200, self.server.repack.space())
@@ -281,6 +281,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"active": job.snapshot() if job else None})
         elif path == "/api/inventory":
             self.inventory_result(url.query)
+        elif path == "/api/inventory/extrema":
+            self.inventory_extrema(url.query)
         elif path == "/api/inventory/summary":
             self.inventory_summary()
         elif path == "/api/history" or path.startswith("/api/history/"):
@@ -289,6 +291,19 @@ class Handler(BaseHTTPRequestHandler):
             self.job_result(path.removeprefix("/api/jobs/"))
         else:
             self.send_json(404, {"error": "notFound"})
+
+    def inventory_extrema(self, query):
+        params = parse_qs(query)
+        try:
+            entity = params.get("entity", [""])[0]
+            start = float(params.get("start", [""])[0])
+            end = float(params.get("end", [""])[0])
+            self.send_json(200, entity_extrema(self.server.backend, entity, start, end))
+        except ValueError as error:
+            self.send_json(400, {"error": str(error) if isinstance(error, RequestError) else "invalidRange"})
+        except DatabaseError as error:
+            logging.warning("Could not read entity min/max (%s)", error)
+            self.send_json(503, {"error": "databaseError", "detail": str(error)})
 
     def inventory_summary(self):
         try:

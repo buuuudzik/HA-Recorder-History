@@ -374,3 +374,12 @@ dialog::backdrop { background: #06171999; }
 @media (max-width: 630px) {
   .inventory-filters > .entity-search { grid-column: 1 / -1; }
 }
+
+
+.inventory-extrema-button { width: 1.7rem; height: 1.7rem; vertical-align: middle; margin: .1rem .2rem; }
+.inventory-extrema-button .action-icon { width: .95rem; height: .95rem; }
+.inventory-extrema-tooltip {
+  position: fixed; z-index: 20; max-width: min(25rem, calc(100vw - 1rem));
+  padding: .42rem .65rem; background: var(--ink); color: var(--surface);
+  border-radius: .45rem; box-shadow: var(--shadow); font-size: .84rem; overflow-wrap: anywhere;
+}

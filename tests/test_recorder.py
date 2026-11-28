@@ -17,7 +17,7 @@ from ha_recorder import queue_purge, queue_repack
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import RESERVE_BYTES, Repack, sensor_free_bytes
-from recorder import CleanupPreviews, delete_candidates, expand_entities, measure_entity, report, run
+from recorder import CleanupPreviews, delete_candidates, entity_extrema, expand_entities, measure_entity, report, run
 
 DDL = (
     "CREATE TABLE states_meta (metadata_id INTEGER PRIMARY KEY, entity_id VARCHAR(255) NOT NULL UNIQUE)",
@@ -70,6 +70,10 @@ class RecorderTest(unittest.TestCase):
         self.assertEqual(report["shared_bytes"], 28)
         self.assertEqual(report["shared_reference_bytes"], 140)
         self.assertEqual(report["logical_bytes"], 522)
+        self.assertEqual(entity_extrema(backend, "sensor.test", 2, 8), {"min": "10.1", "max": "10.2"})
+        self.assertEqual(entity_extrema(backend, "sensor.test", 5, 8), {"min": None, "max": None})
+        with self.assertRaisesRegex(RequestError, "invalidRange"):
+            entity_extrema(backend, "sensor.test", 0, 2 * 86400)
         filtered = query("report", entities="sensor.test,sensor.none", start=2, end=3)
         self.assertEqual([row["entries"] for row in filtered["entities"]], [1, 0])
 

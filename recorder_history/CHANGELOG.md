@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.12
+
+- Show today’s numeric minimum and maximum on demand in the entity inventory.
+
 ## 0.9.11
 
 - Suggest entities by ID or display name in analysis, schedule, and inventory fields.

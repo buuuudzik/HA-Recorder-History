@@ -349,6 +349,7 @@ function copyEntityButton(entity) {
 }
 
 let entityNames = new Map();
+let numericEntities = new Map();
 let entitySearchIndex = [];
 
 function foldEntitySearch(value) {
@@ -500,8 +501,10 @@ function entityName(entity) {
 
 async function loadEntityNames() {
   try {
-    const { names, entities = [] } = await jsonResponse(await fetch("./api/entity-names"));
+    const { names, entities = [], numeric = {} } = await jsonResponse(await fetch("./api/entity-names"));
     entityNames = new Map(Object.entries(names));
+    numericEntities = new Map(Object.entries(numeric));
+    renderInventory();
     indexEntitySearch(entities);
     for (const update of entitySearchInputs) update();
     for (const element of document.querySelectorAll("[data-entity-name]")) showEntityName(element);
@@ -1341,7 +1344,67 @@ function growthCell(row) {
   return cell;
 }
 
+let extremaAnchor;
+let extremaRequest = 0;
+
+function closeExtrema() {
+  if (!extremaAnchor) return;
+  extremaRequest++;
+  extremaAnchor.removeAttribute("aria-describedby");
+  extremaAnchor = undefined;
+  $("inventory-extrema-tooltip").hidden = true;
+}
+
+function positionExtrema() {
+  const tooltip = $("inventory-extrema-tooltip");
+  const bounds = extremaAnchor.getBoundingClientRect();
+  const width = tooltip.offsetWidth, height = tooltip.offsetHeight;
+  const left = Math.min(innerWidth - width - 8, Math.max(8, bounds.left));
+  const below = bounds.bottom + 6;
+  tooltip.style.left = `${Math.max(8, left)}px`;
+  tooltip.style.top = `${below + height + 8 <= innerHeight ? below : Math.max(8, bounds.top - height - 6)}px`;
+}
+
+async function toggleExtrema(entity, button) {
+  if (extremaAnchor === button) {
+    closeExtrema();
+    return;
+  }
+  closeExtrema();
+  const request = ++extremaRequest;
+  extremaAnchor = button;
+  const tooltip = $("inventory-extrema-tooltip");
+  button.setAttribute("aria-describedby", tooltip.id);
+  tooltip.textContent = t("inventoryExtremaLoading");
+  tooltip.hidden = false;
+  positionExtrema();
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const params = new URLSearchParams({ entity, start: start.getTime() / 1000, end: end.getTime() / 1000 });
+  try {
+    const result = await jsonResponse(await fetch(`./api/inventory/extrema?${params}`));
+    if (request !== extremaRequest) return;
+    tooltip.textContent = result.min == null ? t("inventoryExtremaEmpty") : t("inventoryExtremaResult", result);
+  } catch (error) {
+    if (request !== extremaRequest) return;
+    tooltip.textContent = t(error.message, { detail: error.cause });
+  }
+  positionExtrema();
+}
+
+document.addEventListener("click", (event) => {
+  if (extremaAnchor && !extremaAnchor.contains(event.target)
+      && !$("inventory-extrema-tooltip").contains(event.target)) closeExtrema();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeExtrema();
+});
+window.addEventListener("resize", closeExtrema);
+window.addEventListener("scroll", closeExtrema, true);
+
 function renderInventory() {
+  closeExtrema();
   $("inventory-status").textContent = inventoryError ? t(inventoryError.key, inventoryError.values)
     : inventoryLoadError ? t(inventoryLoadError.key, inventoryLoadError.values)
       : inventorySummary ? t("inventoryFinished", inventorySummary)
@@ -1360,6 +1423,12 @@ function renderInventory() {
       if (row.measured == null) scan.dataset.unmeasured = "true";
       const marking = updatingMarkedEntities.has(row.entity);
       const entity = entityCell(row.entity);
+      const numeric = numericEntities.get(row.entity) ?? /^(sensor|number|input_number|counter)\./.test(row.entity);
+      if (numeric) {
+        const extrema = iconButton("chart", "inventoryExtrema", (button) => toggleExtrema(row.entity, button));
+        extrema.classList.add("inventory-extrema-button");
+        entity.append(extrema);
+      }
       if (row.mark !== "none") {
         const badge = textElement("span", t(`${row.mark}SizeBadge`));
         badge.className = "size-badge";

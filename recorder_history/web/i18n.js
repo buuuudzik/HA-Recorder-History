@@ -2,6 +2,10 @@
 
 const messages = {
   "en": {
+    "inventoryExtrema": "Show today’s minimum and maximum",
+    "inventoryExtremaLoading": "Reading today’s values…",
+    "inventoryExtremaEmpty": "No numeric readings today.",
+    "inventoryExtremaResult": "Today · min {min} · max {max}",
     "entitySuggestions": "Entity suggestions",
     "language": "Language",
     "scope": "History range",
@@ -363,6 +367,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "inventoryExtrema": "Pokaż dzisiejsze minimum i maksimum",
+    "inventoryExtremaLoading": "Odczytywanie dzisiejszych wartości…",
+    "inventoryExtremaEmpty": "Brak dzisiejszych pomiarów liczbowych.",
+    "inventoryExtremaResult": "Dzisiaj · min {min} · max {max}",
     "entitySuggestions": "Podpowiedzi encji",
     "language": "Język",
     "scope": "Zakres historii",
@@ -724,6 +732,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "inventoryExtrema": "Heutiges Minimum und Maximum anzeigen",
+    "inventoryExtremaLoading": "Heutige Werte werden gelesen…",
+    "inventoryExtremaEmpty": "Heute keine numerischen Messwerte.",
+    "inventoryExtremaResult": "Heute · Min. {min} · Max. {max}",
     "entitySuggestions": "Entitätsvorschläge",
     "language": "Sprache",
     "scope": "Zeitraum",
@@ -1085,6 +1097,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "inventoryExtrema": "Afficher le minimum et le maximum du jour",
+    "inventoryExtremaLoading": "Lecture des valeurs du jour…",
+    "inventoryExtremaEmpty": "Aucune mesure numérique aujourd’hui.",
+    "inventoryExtremaResult": "Aujourd’hui · min {min} · max {max}",
     "entitySuggestions": "Suggestions d’entités",
     "language": "Langue",
     "scope": "Période",
@@ -1446,6 +1462,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "inventoryExtrema": "Mostrar el mínimo y el máximo de hoy",
+    "inventoryExtremaLoading": "Leyendo los valores de hoy…",
+    "inventoryExtremaEmpty": "No hay mediciones numéricas hoy.",
+    "inventoryExtremaResult": "Hoy · mín. {min} · máx. {max}",
     "entitySuggestions": "Sugerencias de entidades",
     "language": "Idioma",
     "scope": "Intervalo",

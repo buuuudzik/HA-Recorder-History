@@ -1,6 +1,7 @@
 """Delegate entity purges to Recorder so it can update its caches."""
 
 import json
+import math
 import os
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -46,29 +47,38 @@ def read_entity_state(entity):
         return json.load(response)
 
 
-def get_entity_names():
-    """Return only the display names and IDs from Home Assistant's current states."""
+def get_entity_directory():
+    """Return display names and numeric-state hints without exposing live values."""
+    directory = {"names": {}, "numeric": {}}
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
-        return {}
-    request = Request("http://supervisor/core/api/states",
-                      headers={"Authorization": f"Bearer {token}"})
+        return directory
+    request = Request(f"{CORE_API}/states", headers={"Authorization": f"Bearer {token}"})
     try:
         with urlopen(request, timeout=8) as response:
             states = json.load(response)
     except (OSError, ValueError):
-        return {}
+        return directory
     if not isinstance(states, list):
-        return {}
-    names = {}
+        return directory
     for state in states:
         if not isinstance(state, dict):
             continue
         entity_id = state.get("entity_id")
+        if not isinstance(entity_id, str):
+            continue
         attributes = state.get("attributes")
-        name = attributes.get("friendly_name") if isinstance(attributes, dict) else None
-        if isinstance(entity_id, str) and isinstance(name, str):
-            name = name.strip()
-            if name and name != entity_id:
-                names[entity_id] = name
-    return names
+        if isinstance(attributes, dict):
+            name = attributes.get("friendly_name")
+            if isinstance(name, str) and name.strip() and name.strip() != entity_id:
+                directory["names"][entity_id] = name.strip()
+            if attributes.get("state_class") in ("measurement", "total", "total_increasing"):
+                directory["numeric"][entity_id] = True
+                continue
+        value = state.get("state")
+        if isinstance(value, str) and value not in ("unknown", "unavailable", ""):
+            try:
+                directory["numeric"][entity_id] = math.isfinite(float(value))
+            except ValueError:
+                directory["numeric"][entity_id] = False
+    return directory
