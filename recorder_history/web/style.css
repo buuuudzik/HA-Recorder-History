@@ -182,7 +182,14 @@ button:disabled { opacity: .53; cursor: default; }
 #inventory-table { max-block-size: min(61dvh, 51rem); }
 #sample { max-block-size: min(37dvh, 26rem); }
 #summary-database { max-width: 29rem; }
-#summary-table table { min-width: 36rem; }
+#summary-table table { table-layout: fixed; min-width: 57rem; }
+#summary-table th:nth-child(1) { width: 39%; }
+#summary-table th:nth-child(2) { width: 11%; }
+#summary-table th:nth-child(3) { width: 12%; }
+#summary-table th:nth-child(4) { width: 15%; }
+#summary-table th:nth-child(5) { width: 23%; }
+#summary-table td:nth-child(n+2) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#summary-table .entity-reference { display: grid; gap: .15rem; }
 #summary-measure { max-width: 20rem; }
 .summary-chart { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block: .8rem; }
 #summary-chart { width: min(15rem, 70vw); flex: none; }
