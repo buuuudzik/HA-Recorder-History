@@ -48,10 +48,12 @@ class Server(ThreadingHTTPServer):
         self.schedule_thread.start()
 
     def schedule_overview(self):
-        schedules = self.schedules.list()
+        with self.lock:
+            schedules = self.schedules.list()
+            queue = self.schedules.queue()
         measurements = self.inventory.measurements(item["scope"]["entities"] for item in schedules)
         return {"schedules": [{**item, "measurement": measurements.get(item["scope"]["entities"])}
-                              for item in schedules]}
+                              for item in schedules], "queue": queue}
 
     def launch_schedule(self, schedule, queue_id=None, all_history=False, preview=False):
         payload = {**schedule["scope"], "direct": not preview, "schedule_name": schedule["name"],
@@ -89,6 +91,9 @@ class Server(ThreadingHTTPServer):
     def schedule_action(self, payload):
         action = payload.get("action")
         with self.lock:
+            if action in ("queue_remove", "queue_prioritize", "queue_normal"):
+                self.schedules.update_queue(payload.get("queue_id"), action)
+                return {}
             if action == "save":
                 if not self.cleanup:
                     raise RequestError("cleanupForbidden")

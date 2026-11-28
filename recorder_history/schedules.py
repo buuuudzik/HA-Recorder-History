@@ -41,11 +41,13 @@ class Schedules:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS cleanup_queue (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, schedule_id TEXT NOT NULL,
-                    requested REAL NOT NULL, all_history INTEGER NOT NULL
+                    requested REAL NOT NULL, all_history INTEGER NOT NULL, priority INTEGER NOT NULL DEFAULT 0
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS cleanup_queue_schedule ON cleanup_queue (schedule_id)")
-            db.execute("CREATE INDEX IF NOT EXISTS cleanup_queue_requested ON cleanup_queue (requested)")
+            if "priority" not in {row["name"] for row in db.execute("PRAGMA table_info(cleanup_queue)")}:
+                db.execute("ALTER TABLE cleanup_queue ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE INDEX IF NOT EXISTS cleanup_queue_priority ON cleanup_queue (priority DESC, requested)")
 
     @staticmethod
     def decode(row):
@@ -188,13 +190,34 @@ class Schedules:
                 db.execute("UPDATE cleanup_schedules SET enabled = ?, due = ? WHERE id = ?",
                            (due is not None, due, schedule["id"]))
 
-    def head(self):
+    def queue_rows(self, limit=-1):
         with self.history.connect() as db:
-            row = db.execute("""
-                SELECT s.*, q.id AS queue_id, q.all_history
+            return db.execute("""
+                SELECT s.*, q.id AS queue_id, q.all_history, q.priority, q.requested
                 FROM cleanup_queue q JOIN cleanup_schedules s ON s.id = q.schedule_id
-                ORDER BY q.requested, q.id LIMIT 1
-            """).fetchone()
-        if row:
+                ORDER BY q.priority DESC, q.requested, q.id LIMIT ?
+            """, (limit,)).fetchall()
+
+    def queue(self):
+        return [{"id": row["queue_id"], "schedule_id": row["id"], "requested": row["requested"],
+                 "priority": bool(row["priority"]), "all_history": bool(row["all_history"])}
+                for row in self.queue_rows()]
+
+    def update_queue(self, identifier, action):
+        if type(identifier) is not int or identifier <= 0 or identifier > 2**53 - 1:
+            raise RequestError("scheduleQueueMissing")
+        with self.history.connect() as db:
+            if action == "queue_remove":
+                changed = db.execute("DELETE FROM cleanup_queue WHERE id = ?", (identifier,))
+            else:
+                changed = db.execute("UPDATE cleanup_queue SET priority = ? WHERE id = ?",
+                                     (action == "queue_prioritize", identifier))
+            if not changed.rowcount:
+                raise RequestError("scheduleQueueMissing")
+
+    def head(self):
+        rows = self.queue_rows(limit=1)
+        if rows:
+            row = rows[0]
             return self.decode(row), row["queue_id"], bool(row["all_history"])
         return None

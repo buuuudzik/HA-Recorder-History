@@ -412,3 +412,17 @@ dialog::backdrop { background: #06171999; }
 .schedule-entity-readings dl > div { background: var(--muted-surface); border-radius: .4rem; padding: .3rem .45rem; }
 .schedule-entity-readings dt { color: var(--muted); font-size: .75rem; }
 .schedule-entity-readings dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+
+#panel-schedules > .schedule-queue-section { margin-bottom: .75rem; }
+#schedule-queue-table { max-block-size: min(40dvh, 24rem); }
+#schedule-queue-table table { min-width: 34rem; }
+#schedule-queue-table td:first-child { width: 3rem; font-variant-numeric: tabular-nums; }
+.queue-badge {
+  display: inline-flex; align-items: center; gap: .35rem; width: fit-content;
+  padding: .12rem .52rem; border-radius: 1rem; background: var(--small-soft);
+  color: var(--small-ink); font-size: .78rem; font-weight: 700; white-space: nowrap;
+}
+.queue-badge::before { content: ""; width: .42rem; height: .42rem; border-radius: 50%; background: currentColor; }
+.queue-priority { background: var(--large-soft); color: var(--large-ink); }
+#schedule-queue-table tr:has(.queue-priority) td { background: color-mix(in srgb, var(--large-soft) 60%, var(--surface)); }
+#schedule-queue-table tr:has(.queue-priority) td:first-child { box-shadow: inset .24rem 0 var(--large-ink); }

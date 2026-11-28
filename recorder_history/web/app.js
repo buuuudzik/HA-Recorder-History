@@ -1825,6 +1825,7 @@ $("repack-form").addEventListener("submit", async (event) => {
 });
 
 let schedules = [];
+let scheduleQueue = [];
 let editingSchedule;
 let duplicatingSchedule = false;
 let scheduleBusy = false;
@@ -1943,7 +1944,49 @@ function scheduleEntityCell(item) {
   return cell;
 }
 
+function queueBadge(label, priority = false) {
+  const badge = textElement("span", label);
+  badge.className = priority ? "queue-badge queue-priority" : "queue-badge";
+  return badge;
+}
+
+function renderScheduleQueue() {
+  $("schedule-queue-empty").hidden = Boolean(scheduleQueue.length);
+  if (!scheduleQueue.length) {
+    $("schedule-queue-table").replaceChildren();
+    return;
+  }
+  const byId = new Map(schedules.map((item) => [item.id, item]));
+  table("schedule-queue-table",
+    ["scheduleQueuePosition", "scheduleName", "scheduleQueueRequested", "historyStatus", "historyActions"].map((key) => t(key)),
+    scheduleQueue.map((entry, index) => {
+      const schedule = byId.get(entry.schedule_id);
+      const scope = entry.all_history ? { ...schedule.scope, all_history: true } : schedule.scope;
+      const label = scheduleDisplayName(schedule.name, scope);
+      const name = document.createElement("div");
+      name.className = "schedule-row-name";
+      name.append(textElement("span", label));
+      if (entry.all_history && schedule.name) name.append(textElement("small", t("scheduleAllDedupe")));
+      const actions = document.createElement("div");
+      actions.className = "history-actions";
+      const prioritize = iconButton(entry.priority ? "target" : "plus",
+        entry.priority ? "scheduleQueueNormalize" : "scheduleQueuePrioritize",
+        () => scheduleAction({ action: entry.priority ? "queue_normal" : "queue_prioritize", queue_id: entry.id }));
+      prioritize.disabled = scheduleBusy;
+      const remove = iconButton("trash", "scheduleQueueRemove", () => {
+        if (window.confirm(t("scheduleQueueRemoveConfirm", { name: label }))) {
+          scheduleAction({ action: "queue_remove", queue_id: entry.id });
+        }
+      }, true);
+      remove.disabled = scheduleBusy;
+      actions.append(prioritize, remove);
+      return [num.format(index + 1), name, localDate(entry.requested),
+        queueBadge(t(entry.priority ? "scheduleQueuePriority" : "scheduleQueueWaiting"), entry.priority), actions];
+    }));
+}
+
 function renderSchedules() {
+  renderScheduleQueue();
   const weekday = $("schedule-weekday");
   const selected = weekday.value;
   const format = new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" });
@@ -2036,10 +2079,12 @@ function renderSchedules() {
       name.className = "schedule-row-name";
       name.append(textElement("span", scheduleDisplayName(item.name, item.scope)));
       if (active?.schedule_id === item.id) name.prepend(runningBadge());
+      const next = document.createElement("div");
+      next.className = "schedule-row-name";
+      next.append(textElement("span", item.enabled && item.due ? localDate(item.due) : t("scheduleInactive")));
+      if (item.queued) next.append(queueBadge(t("scheduleQueuedCount", { count: item.queued })));
       return [name, scheduleEntityCell(item), `${t(operationKeys[item.scope.operation])} · ${scope}`,
-        [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · "),
-        [item.enabled && item.due ? localDate(item.due) : t("scheduleInactive"),
-          item.queued ? t("scheduleQueuedCount", { count: item.queued }) : ""].filter(Boolean).join(" · "), actions];
+        [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · "), next, actions];
     }));
 }
 
@@ -2100,6 +2145,7 @@ async function loadSchedules() {
     const result = await jsonResponse(await fetch("./api/schedules"));
     if (request !== scheduleRequest) return;
     schedules = result.schedules;
+    scheduleQueue = result.queue ?? [];
   } catch (error) {
     if (request !== scheduleRequest) return;
     scheduleStatus = { key: error.message, values: { detail: error.cause } };

@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.17
+
+- Add a dedicated schedule queue view with highlighted waiting jobs, per-run priority and removal.
+
 ## 0.9.16
 
 - Start entity suggestions after three characters and close the list and release focus after choosing an entity.
