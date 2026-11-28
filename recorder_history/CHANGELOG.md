@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.3
+
+- Organize schedule settings into groups and illustrate the selected cleanup rules with an interactive sample chart.
+
 ## 0.9.2
 
 - Allow one-off or recurring deduplication across all history while keeping retention-based purging separate.

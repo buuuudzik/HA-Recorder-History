@@ -253,31 +253,52 @@
       <section aria-labelledby="schedules-heading">
         <h2 id="schedules-heading" data-i18n="schedulesTitle">Schedules</h2>
         <form id="schedule-form">
-          <div class="schedule-fields">
-            <label><span data-i18n="scheduleName">Schedule name</span><input id="schedule-name" required maxlength="100"></label>
-            <label><span data-i18n="entity">Entity</span><input id="schedule-entity" required placeholder="sensor.temperature"></label>
-            <label><span data-i18n="operation">Operation</span><select id="schedule-operation">
-              <option value="simplify" data-i18n="simplify">Simplify history</option>
-              <option value="purge" data-i18n="purgeEntity">Purge entity history</option>
-            </select></label>
-            <label><span data-i18n="keepDays">Days to retain</span><input id="schedule-days" type="number" min="0" max="365000" value="30" required></label>
-            <label id="schedule-all-field" class="checkbox-label">
-              <input id="schedule-all-history" type="checkbox"><span data-i18n="scheduleAllDedupe">Deduplicate all history</span>
-            </label>
-            <label id="schedule-delta-field"><span data-i18n="delta">Delta</span><input id="schedule-delta" inputmode="decimal" value="0"></label>
-            <label id="schedule-state-field"><span data-i18n="extraState">Also delete this state</span><input id="schedule-state" maxlength="255" placeholder="unavailable"></label>
-            <label><span data-i18n="scheduleRepeat">Frequency</span><select id="schedule-repeat">
-              <option value="once" data-i18n="scheduleOnce">Once</option><option value="daily" data-i18n="scheduleDaily">Daily</option>
-              <option value="weekly" data-i18n="scheduleWeekly">Weekly</option><option value="monthly" data-i18n="scheduleMonthly">Monthly</option>
-            </select></label>
-            <label id="schedule-date-field"><span data-i18n="scheduleDate">Date</span><input id="schedule-date" type="date"></label>
-            <label id="schedule-weekday-field" hidden><span data-i18n="scheduleWeekday">Day of week</span><select id="schedule-weekday"></select></label>
-            <label id="schedule-monthday-field" hidden><span data-i18n="scheduleMonthday">Day of month</span><input id="schedule-monthday" type="number" min="1" max="31" value="1"></label>
-            <label><span data-i18n="scheduleTime">Time</span><input id="schedule-time" type="time" value="03:00" required></label>
+          <div class="schedule-layout">
+            <fieldset class="schedule-group">
+              <legend><span class="schedule-heading" data-icon="target"><span data-i18n="scheduleCleanupScope">Cleanup scope</span></span></legend>
+              <div class="schedule-fields">
+                <label><span data-i18n="scheduleName">Schedule name</span><input id="schedule-name" required maxlength="100"></label>
+                <label><span data-i18n="entity">Entity</span><input id="schedule-entity" required placeholder="sensor.temperature"></label>
+                <label class="schedule-wide"><span data-i18n="operation">Operation</span><select id="schedule-operation">
+                  <option value="simplify" data-i18n="scheduleSimplify">Deduplicate measurements</option>
+                  <option value="purge" data-i18n="schedulePurge">Delete old entries</option>
+                </select></label>
+                <label id="schedule-all-field" class="checkbox-label schedule-wide">
+                  <input id="schedule-all-history" type="checkbox"><span data-i18n="scheduleAllDedupe">Deduplicate all history</span>
+                </label>
+                <label id="schedule-days-field"><span data-i18n="keepDays">Days to retain</span><input id="schedule-days" type="number" min="0" max="365000" value="30" required></label>
+                <label id="schedule-delta-field"><span data-i18n="delta">Delta</span><input id="schedule-delta" inputmode="decimal" value="0"></label>
+                <label id="schedule-state-field" class="schedule-wide"><span data-i18n="extraState">Also delete this state</span><input id="schedule-state" maxlength="255" placeholder="unavailable"></label>
+              </div>
+            </fieldset>
+            <fieldset class="schedule-group">
+              <legend><span class="schedule-heading" data-icon="calendar"><span data-i18n="scheduleTiming">When to run</span></span></legend>
+              <div class="schedule-fields">
+                <label><span data-i18n="scheduleRepeat">Frequency</span><select id="schedule-repeat">
+                  <option value="once" data-i18n="scheduleOnce">Once</option><option value="daily" data-i18n="scheduleDaily">Daily</option>
+                  <option value="weekly" data-i18n="scheduleWeekly">Weekly</option><option value="monthly" data-i18n="scheduleMonthly">Monthly</option>
+                </select></label>
+                <label><span data-i18n="scheduleTime">Time</span><input id="schedule-time" type="time" value="03:00" required></label>
+                <label id="schedule-date-field" class="schedule-wide"><span data-i18n="scheduleDate">Date</span><input id="schedule-date" type="date"></label>
+                <label id="schedule-weekday-field" class="schedule-wide" hidden><span data-i18n="scheduleWeekday">Day of week</span><select id="schedule-weekday"></select></label>
+                <label id="schedule-monthday-field" class="schedule-wide" hidden><span data-i18n="scheduleMonthday">Day of month</span><input id="schedule-monthday" type="number" min="1" max="31" value="1"></label>
+              </div>
+              <p class="hint" id="schedule-zone"></p>
+            </fieldset>
           </div>
-          <p class="hint" id="schedule-zone"></p>
-          <button type="submit" data-i18n="scheduleSave">Save schedule</button>
-          <button type="button" id="schedule-reset" hidden data-i18n="scheduleNew">New schedule</button>
+          <figure class="schedule-example" aria-labelledby="schedule-example-title">
+            <figcaption id="schedule-example-title" class="schedule-heading" data-icon="chart"><span data-i18n="scheduleExample">Example on sample data</span></figcaption>
+            <p class="hint" id="schedule-example-description"></p>
+            <ul id="schedule-example-chart" class="schedule-example-chart"></ul>
+            <div class="schedule-example-legend">
+              <span class="example-key" data-icon="check"><span data-i18n="sampleKeep">Keep</span></span>
+              <span class="example-key example-remove" data-icon="close"><span data-i18n="toDelete">Delete</span></span>
+            </div>
+          </figure>
+          <div class="schedule-form-actions">
+            <button type="submit" data-icon="save"><span data-i18n="scheduleSave">Save schedule</span></button>
+            <button type="button" id="schedule-reset" data-icon="plus" hidden><span data-i18n="scheduleNew">New schedule</span></button>
+          </div>
         </form>
         <p id="schedule-status" role="status"></p>
         <div id="schedule-table" class="table-scroll" role="region" tabindex="0" data-aria-label="schedulesTitle"></div>

@@ -8,6 +8,12 @@ let language;
 let num;
 let pct;
 const iconPaths = {
+  calendar: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 14h2 M14 14h2 M8 17h2",
+  chart: "M4 4v16h16 M7 14l4-4 3 2 5-6",
+  check: "M5 12l4 4L19 6",
+  edit: "M4 20l1-5L16 4l4 4L9 19z M14 6l4 4",
+  save: "M4 4h13l3 3v13H4z M8 4v6h8V4 M8 20v-6h8v6",
+  plus: "M12 5v14 M5 12h14",
   search: "M21 21l-4.4-4.4 M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
   refresh: "M20 7v5h-5 M4 17v-5h5 M5.6 8a7 7 0 0 1 11.8-2L20 9 M4 15l2.6 3A7 7 0 0 0 18.4 16",
   filter: "M3 5h18l-7 8v5l-4 2v-7L3 5Z",
@@ -1567,6 +1573,60 @@ let scheduleStatus;
 let scheduleRequest = 0;
 const scheduleForm = $("schedule-form");
 
+function renderScheduleExample() {
+  const simplify = $("schedule-operation").value === "simplify";
+  const days = $("schedule-days").valueAsNumber;
+  const all = simplify && $("schedule-all-history").checked;
+  const rawDelta = $("schedule-delta").value.trim().replace(",", ".");
+  const delta = Number(rawDelta);
+  const state = simplify && $("schedule-state").value;
+  const chart = $("schedule-example-chart");
+  const description = $("schedule-example-description");
+  const valid = (all || (Number.isInteger(days) && days >= (simplify ? 1 : 0) && days <= 365000))
+    && (!simplify || (rawDelta && Number.isFinite(delta) && delta >= 0));
+  chart.hidden = !valid;
+  chart.replaceChildren();
+  if (!valid) {
+    description.textContent = t("scheduleExampleInvalid");
+    return;
+  }
+  const sample = [
+    [60, 20], [55, 20], [45, 20.2], [40, state || 20.2], [31, 21.5], [14, 21.5], [7, 21.5], [1, 22],
+  ];
+  const eligible = sample.map(([age]) => all || age > days);
+  const lastInScope = eligible.lastIndexOf(true);
+  let anchor;
+  let count = 0;
+  for (const [index, [age, value]] of sample.entries()) {
+    const protectedRow = index >= sample.length - 2;
+    const remove = eligible[index] && (!simplify || (!protectedRow && (
+      (state && String(value) === state) ||
+      (index !== lastInScope && anchor !== undefined && Math.abs(value * 10 - anchor * 10) <= delta * 10)
+    )));
+    if (simplify && eligible[index] && !remove) anchor = value;
+    if (remove) count++;
+    const point = document.createElement("li");
+    point.className = remove ? "example-remove" : "";
+    const valueLabel = typeof value === "number" ? pct.format(value) : value;
+    const ageLabel = t("scheduleExampleAge", { age });
+    const label = textElement("span", valueLabel);
+    const marker = document.createElement("span");
+    marker.className = "example-marker";
+    const bars = document.createElement("span");
+    bars.className = "example-bars";
+    marker.append(drawIcon(remove ? "close" : "check"));
+    marker.title = `${ageLabel} · ${valueLabel} · ${t(remove ? "toDelete" : "sampleKeep")}`;
+    marker.style.setProperty("--example-height", typeof value === "number" ? `${24 + (value - 20) * 29}%` : "24%");
+    bars.append(marker);
+    point.append(label, bars, textElement("small", ageLabel), textElement("span", t(remove ? "toDelete" : "sampleKeep")));
+    point.lastElementChild.className = "visually-hidden";
+    chart.append(point);
+  }
+  description.textContent = t(simplify ? "scheduleExampleSimplify" : "scheduleExamplePurge", {
+    count, kept: sample.length - count,
+  });
+}
+
 function renderSchedules() {
   const weekday = $("schedule-weekday");
   const selected = weekday.value;
@@ -1584,7 +1644,12 @@ function renderSchedules() {
   allHistory.disabled = !simplify || !cleanupAllowed || scheduleBusy;
   $("schedule-days").disabled = !cleanupAllowed || scheduleBusy || (simplify && allHistory.checked);
   $("schedule-days").min = simplify && !allHistory.checked ? "1" : "0";
-  for (const field of ["delta", "state"]) $(`schedule-${field}-field`).hidden = !simplify;
+  $("schedule-days-field").hidden = simplify && allHistory.checked;
+  for (const field of ["delta", "state"]) {
+    $(`schedule-${field}-field`).hidden = !simplify;
+    $(`schedule-${field}`).disabled = !simplify || !cleanupAllowed || scheduleBusy;
+  }
+  renderScheduleExample();
   const repeat = $("schedule-repeat").value;
   for (const [field, mode] of [["date", "once"], ["weekday", "weekly"], ["monthday", "monthly"]]) {
     $(`schedule-${field}-field`).hidden = repeat !== mode;
@@ -1602,10 +1667,10 @@ function renderSchedules() {
       const actions = document.createElement("div");
       actions.className = "history-actions";
       const add = (label, callback, disabled = false) => {
-        const button = textElement("button", t(label));
-        button.type = "button";
+        const icons = { scheduleEdit: "edit", scheduleRun: "play", scheduleRunAll: "chart",
+          schedulePause: "pause", scheduleResume: "refresh", cancelJob: "close", scheduleDelete: "trash" };
+        const button = iconButton(icons[label], label, callback, label === "scheduleDelete" || label === "cancelJob");
         button.disabled = disabled || scheduleBusy;
-        button.addEventListener("click", callback);
         actions.append(button);
       };
       add("scheduleEdit", () => editSchedule(item), !cleanupAllowed);
@@ -1705,6 +1770,9 @@ $("schedule-operation").addEventListener("change", () => {
   renderSchedules();
 });
 $("schedule-all-history").addEventListener("change", renderSchedules);
+for (const field of ["schedule-days", "schedule-delta", "schedule-state"]) {
+  $(field).addEventListener("input", renderScheduleExample);
+}
 $("schedule-repeat").addEventListener("change", renderSchedules);
 $("schedule-reset").addEventListener("click", () => editSchedule());
 scheduleForm.addEventListener("submit", (event) => {
