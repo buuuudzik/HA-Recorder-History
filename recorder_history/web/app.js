@@ -790,6 +790,13 @@ function previewScheduleName() {
   const valid = entities && (all_history || Number.isInteger(keep_days)) && (operation === "purge" || delta);
   name.placeholder = valid ? scheduleDisplayName("", { entities, operation, keep_days, all_history, delta })
     : t("scheduleNameAutomatic");
+  const notice = $("schedule-copy-notice");
+  notice.hidden = !duplicatingSchedule;
+  if (duplicatingSchedule) {
+    const source = editingSchedule.scope.entities;
+    const entity = entityNames.get(source) || source;
+    notice.textContent = t(entities === source ? "scheduleDuplicateSameHint" : "scheduleDuplicateHint", { entity });
+  }
 }
 
 function operationLabel(entry) {
@@ -1599,6 +1606,7 @@ $("repack-form").addEventListener("submit", async (event) => {
 
 let schedules = [];
 let editingSchedule;
+let duplicatingSchedule = false;
 let scheduleBusy = false;
 let scheduleStatus;
 let scheduleRequest = 0;
@@ -1742,13 +1750,14 @@ function renderSchedules() {
       const actions = document.createElement("div");
       actions.className = "history-actions";
       const add = (label, callback, disabled = false) => {
-        const icons = { scheduleEdit: "edit", scheduleRun: "play", scheduleRunAll: "chart", scheduleTest: "search",
+        const icons = { scheduleEdit: "edit", scheduleDuplicate: "copy", scheduleRun: "play", scheduleRunAll: "chart", scheduleTest: "search",
           schedulePause: "pause", scheduleResume: "refresh", cancelJob: "close", scheduleDelete: "trash", scheduleClearQueue: "close" };
         const button = iconButton(icons[label], label, callback, label === "scheduleDelete" || label === "cancelJob");
         button.disabled = disabled || scheduleBusy;
         actions.append(button);
       };
       add("scheduleEdit", () => editSchedule(item), !cleanupAllowed);
+      add("scheduleDuplicate", () => editSchedule(item, true), !cleanupAllowed);
       const simplify = item.scope.operation === "simplify";
       const allHistory = simplify && (item.scope.all_history || item.scope.keep_days === 0);
       const runAll = (action) => {
@@ -1794,21 +1803,22 @@ function renderSchedules() {
     }));
 }
 
-function editSchedule(item) {
+function editSchedule(item, duplicate = false) {
   editingSchedule = item;
+  duplicatingSchedule = duplicate;
   scheduleForm.reset();
   if (item) {
     const { scope, rule } = item;
     $("schedule-overlap").value = item.overlap;
     $("schedule-all-history").checked = scope.operation === "simplify" && (scope.all_history || scope.keep_days === 0);
-    for (const [name, value] of Object.entries({ name: item.name, entity: scope.entities, operation: scope.operation,
+    for (const [name, value] of Object.entries({ name: duplicate ? "" : item.name, entity: scope.entities, operation: scope.operation,
       days: scope.keep_days, delta: scope.delta ?? "0", state: scope.extra_state ?? "", repeat: rule.repeat,
       date: rule.date ?? "", weekday: rule.weekday ?? "0", monthday: rule.monthday ?? 1, time: rule.time })) {
       $(`schedule-${name}`).value = value;
     }
   }
   renderSchedules();
-  $("schedule-name").focus();
+  $(duplicate ? "schedule-entity" : "schedule-name").focus();
 }
 
 async function loadSchedules() {
@@ -1887,10 +1897,16 @@ scheduleForm.addEventListener("submit", (event) => {
   const days = $("schedule-days").valueAsNumber;
   const allHistory = operation === "simplify" && $("schedule-all-history").checked;
   const confirmation = operation === "purge" && days === 0 ? "scheduleSavePurgeAllConfirm" : "scheduleSaveConfirm";
-  if (!window.confirm(t(confirmation, { entity: $("schedule-entity").value }))) return;
+  const entity = $("schedule-entity").value.trim();
+  const duplicateFrom = duplicatingSchedule ? editingSchedule.id : undefined;
+  const sameEntity = duplicatingSchedule && editingSchedule.scope.entities === entity;
+  if (sameEntity && !window.confirm(t("scheduleDuplicateConfirm", { entity }))) return;
+  if (!window.confirm(t(confirmation, { entity }))) return;
   scheduleAction({
-    action: "save", id: editingSchedule?.id, name: $("schedule-name").value, overlap: $("schedule-overlap").value,
-    scope: { entities: $("schedule-entity").value, operation, all_history: allHistory,
+    action: "save", id: duplicatingSchedule ? undefined : editingSchedule?.id,
+    duplicate_from: duplicateFrom, confirm_same_entity: sameEntity,
+    name: $("schedule-name").value, overlap: $("schedule-overlap").value,
+    scope: { entities: entity, operation, all_history: allHistory,
       keep_days: allHistory && (!Number.isInteger(days) || days < 0 || days > 365000) ? 30 : days, delta: $("schedule-delta").value.trim().replace(",", "."),
       extra_state: $("schedule-state").value },
     rule: { timezone: editingSchedule?.rule.timezone ?? timezone, repeat: $("schedule-repeat").value,

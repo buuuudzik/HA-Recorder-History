@@ -65,6 +65,27 @@ class ScheduleTest(unittest.TestCase):
             store.enable(entries["queue"], False)
             self.assertIsNone(store.head())
 
+    def test_duplicate_schedule_requires_confirmation_for_same_entity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Schedules(History(Path(directory) / "app.sqlite3"))
+            scope = {"operation": "simplify", "entities": "sensor.test", "keep_days": 30, "delta": "0.5"}
+            rule = {"repeat": "weekly", "timezone": "Europe/Warsaw", "time": "03:00", "weekday": 2}
+            original = store.save({"scope": scope, "rule": rule, "overlap": "queue", "name": "Original"})
+            payload = {"duplicate_from": original["id"], "scope": {**scope, "entities": " sensor.test "},
+                       "rule": rule, "overlap": "queue"}
+            with self.assertRaisesRegex(RequestError, "scheduleDuplicateRequiresConfirmation"):
+                store.save(payload)
+            with self.assertRaisesRegex(RequestError, "invalidSchedule"):
+                store.save({**payload, "id": original["id"], "confirm_same_entity": True})
+            same = store.save({**payload, "confirm_same_entity": True})
+            other = store.save({**payload, "scope": {**scope, "entities": "sensor.other"}})
+            self.assertEqual(len({original["id"], same["id"], other["id"]}), 3)
+            self.assertEqual(same["scope"], original["scope"])
+            self.assertEqual(other["scope"]["entities"], "sensor.other")
+            self.assertEqual(other["rule"], original["rule"])
+            self.assertEqual(other["overlap"], original["overlap"])
+            self.assertEqual(store.get(original["id"])["name"], "Original")
+
     def test_schedule_and_direct_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

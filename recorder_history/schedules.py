@@ -84,6 +84,12 @@ class Schedules:
         _, _, entities = parse_scope(scope)
         if len(entities) != 1:
             raise RequestError("scheduleOneEntity")
+        if "duplicate_from" in payload:
+            if payload.get("id") is not None:
+                raise RequestError("invalidSchedule")
+            source = self.get(payload["duplicate_from"])
+            if source["scope"]["entities"] == entities[0] and payload.get("confirm_same_entity") is not True:
+                raise RequestError("scheduleDuplicateRequiresConfirmation")
         options = {"operation": operation, "entities": entities[0]}
         if type(scope.get("keep_days")) is not int or not 0 <= scope["keep_days"] <= 365000:
             raise RequestError("invalidKeepDays")

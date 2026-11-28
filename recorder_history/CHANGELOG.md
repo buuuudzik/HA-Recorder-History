@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.9
+
+- Duplicate schedule settings and require explicit confirmation when the copied schedule targets the same entity.
+
 ## 0.9.8
 
 - Add German, French and Spanish translations and use the Home Assistant interface language when available. Show the language picker and default to English otherwise.
