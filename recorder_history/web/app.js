@@ -1573,6 +1573,37 @@ let scheduleStatus;
 let scheduleRequest = 0;
 const scheduleForm = $("schedule-form");
 
+const scheduleMeasurementExamples = [
+  [/temperature|temperatur|(?:^|_)temp(?:_|$)/, "scheduleTypeTemperature", "°C", [20, 20, 20.2, 20.2, 21.5, 21.5, 21.5, 22]],
+  [/humidity|wilgotn/, "scheduleTypeHumidity", "%", [46, 46, 47, 47, 50, 50, 51, 52]],
+  [/energy|energi|kwh/, "scheduleTypeEnergy", "kWh", [320.4, 320.4, 320.6, 320.6, 322, 322, 323.2, 323.2]],
+  [/power|moc|watt/, "scheduleTypePower", "W", [140, 140, 143, 143, 172, 172, 180, 186]],
+  [/voltage|napieci|napięci|volt/, "scheduleTypeVoltage", "V", [229, 229, 229.3, 229.3, 231, 231, 231.5, 232]],
+  [/current|amper|(?:^|_)(prad|prąd)(?:_|$)/, "scheduleTypeCurrent", "A", [0.8, 0.8, 0.9, 0.9, 1.1, 1.1, 1.2, 1.3]],
+  [/battery|bateri|akumulator/, "scheduleTypeBattery", "%", [94, 94, 93, 93, 91, 91, 89, 88]],
+  [/rssi|signal_strength|sila_sygnalu/, "scheduleTypeSignal", "dBm", [-64, -64, -63, -63, -60, -60, -59, -58]],
+  [/illuminance|lux|oswietleni|oświetleni/, "scheduleTypeLight", "lx", [45, 45, 48, 48, 72, 72, 78, 80]],
+];
+
+function scheduleExampleSeries(entity) {
+  const [domain, id = ""] = entity.trim().toLowerCase().split(".");
+  if (["binary_sensor", "switch", "light", "input_boolean", "automation", "fan"].includes(domain)) {
+    return { type: "scheduleTypeBinary", values: ["off", "off", "on", "on", "off", "off", "on", "on"] };
+  }
+  if (["device_tracker", "person"].includes(domain)) {
+    return { type: "scheduleTypePresence", values: ["home", "home", "not_home", "not_home", "home", "home", "not_home", "home"] };
+  }
+  if (["input_select", "select", "input_text", "text"].includes(domain)) {
+    return { type: "scheduleTypeText", values: ["A", "A", "B", "B", "A", "A", "B", "C"] };
+  }
+  const measurement = scheduleMeasurementExamples.find(([pattern]) => pattern.test(id));
+  if (measurement) {
+    const [, type, unit, values] = measurement;
+    return { type, unit, values };
+  }
+  return { type: "scheduleTypeGeneric", values: [10, 10, 10.2, 10.2, 11.5, 11.5, 11.5, 12] };
+}
+
 function renderScheduleExample() {
   const simplify = $("schedule-operation").value === "simplify";
   const days = $("schedule-days").valueAsNumber;
@@ -1587,12 +1618,17 @@ function renderScheduleExample() {
   chart.hidden = !valid;
   chart.replaceChildren();
   if (!valid) {
+    $("schedule-example-type").textContent = "";
     description.textContent = t("scheduleExampleInvalid");
     return;
   }
-  const sample = [
-    [60, 20], [55, 20], [45, 20.2], [40, state || 20.2], [31, 21.5], [14, 21.5], [7, 21.5], [1, 22],
-  ];
+  const { type, unit, values } = scheduleExampleSeries($("schedule-entity").value);
+  const ages = [60, 55, 45, 40, 31, 14, 7, 1];
+  const sample = ages.map((age, index) => [age, index === 3 && state ? state : values[index]]);
+  const numeric = values.filter((value) => typeof value === "number");
+  const min = Math.min(...numeric);
+  const max = Math.max(...numeric);
+  $("schedule-example-type").textContent = t(type);
   const eligible = sample.map(([age]) => all || age > days);
   const lastInScope = eligible.lastIndexOf(true);
   let anchor;
@@ -1601,13 +1637,16 @@ function renderScheduleExample() {
     const protectedRow = index >= sample.length - 2;
     const remove = eligible[index] && (!simplify || (!protectedRow && (
       (state && String(value) === state) ||
-      (index !== lastInScope && anchor !== undefined && Math.abs(value * 10 - anchor * 10) <= delta * 10)
+      (index !== lastInScope && anchor !== undefined && (
+        value === anchor || (typeof value === "number" && typeof anchor === "number"
+          && Math.abs(value * 10 - anchor * 10) <= delta * 10)
+      ))
     )));
     if (simplify && eligible[index] && !remove) anchor = value;
     if (remove) count++;
     const point = document.createElement("li");
     point.className = remove ? "example-remove" : "";
-    const valueLabel = typeof value === "number" ? pct.format(value) : value;
+    const valueLabel = typeof value === "number" ? [pct.format(value), unit].filter(Boolean).join(" ") : value;
     const ageLabel = t("scheduleExampleAge", { age });
     const label = textElement("span", valueLabel);
     const marker = document.createElement("span");
@@ -1616,7 +1655,8 @@ function renderScheduleExample() {
     bars.className = "example-bars";
     marker.append(drawIcon(remove ? "close" : "check"));
     marker.title = `${ageLabel} · ${valueLabel} · ${t(remove ? "toDelete" : "sampleKeep")}`;
-    marker.style.setProperty("--example-height", typeof value === "number" ? `${24 + (value - 20) * 29}%` : "24%");
+    const height = typeof value === "number" && max > min ? 26 + 60 * (value - min) / (max - min) : 34;
+    marker.style.setProperty("--example-height", `${height}%`);
     bars.append(marker);
     point.append(label, bars, textElement("small", ageLabel), textElement("span", t(remove ? "toDelete" : "sampleKeep")));
     point.lastElementChild.className = "visually-hidden";
@@ -1770,7 +1810,7 @@ $("schedule-operation").addEventListener("change", () => {
   renderSchedules();
 });
 $("schedule-all-history").addEventListener("change", renderSchedules);
-for (const field of ["schedule-days", "schedule-delta", "schedule-state"]) {
+for (const field of ["schedule-entity", "schedule-days", "schedule-delta", "schedule-state"]) {
   $(field).addEventListener("input", renderScheduleExample);
 }
 $("schedule-repeat").addEventListener("change", renderSchedules);

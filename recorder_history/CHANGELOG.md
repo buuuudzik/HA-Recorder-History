@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.4
+
+- Adapt the schedule example values and units to recognizable entity types without reading Recorder history.
+
 ## 0.9.3
 
 - Organize schedule settings into groups and illustrate the selected cleanup rules with an interactive sample chart.
