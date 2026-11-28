@@ -795,8 +795,9 @@ function operationLabel(entry) {
   if (entry.operation === "repack") return t("repackTitle");
   if (entry.operation === "inventory" && entry.scope?.mode) return t(inventoryModeKeys[entry.scope.mode]);
   const operation = t(operationKeys[entry.operation]);
-  const label = entry.applying ? t("applyOperation", { operation }) : operation;
   const schedule = entry.schedule_name ?? entry.scope?.schedule_name;
+  const label = entry.applying ? t("applyOperation", { operation })
+    : schedule != null ? t("scheduleTestOperation", { operation }) : operation;
   const details = entry.schedule_scope ?? entry.scope;
   if (schedule == null) return label;
   if (!schedule && details?.entities) return `${label} · ${scheduleDisplayName("", details, entry.operation)}`;
@@ -1740,7 +1741,7 @@ function renderSchedules() {
       const actions = document.createElement("div");
       actions.className = "history-actions";
       const add = (label, callback, disabled = false) => {
-        const icons = { scheduleEdit: "edit", scheduleRun: "play", scheduleRunAll: "chart",
+        const icons = { scheduleEdit: "edit", scheduleRun: "play", scheduleRunAll: "chart", scheduleTest: "search",
           schedulePause: "pause", scheduleResume: "refresh", cancelJob: "close", scheduleDelete: "trash", scheduleClearQueue: "close" };
         const button = iconButton(icons[label], label, callback, label === "scheduleDelete" || label === "cancelJob");
         button.disabled = disabled || scheduleBusy;
@@ -1763,6 +1764,7 @@ function renderSchedules() {
           if (window.confirm(message)) scheduleAction({ action: "run", id: item.id });
         }
       }, !cleanupAllowed);
+      add("scheduleTest", () => scheduleAction({ action: "test", id: item.id }));
       if (simplify && !allHistory) add("scheduleRunAll", () => runAll("run_all"), !cleanupAllowed);
       add(item.enabled ? "schedulePause" : "scheduleResume", () =>
         scheduleAction({ action: item.enabled ? "pause" : "resume", id: item.id }), !item.enabled && !cleanupAllowed);
@@ -1828,6 +1830,22 @@ async function scheduleAction(payload) {
   try {
     const response = await postJson("./api/schedules", payload);
     if (payload.action === "save" || (payload.action === "delete" && editingSchedule?.id === payload.id)) editSchedule();
+    if (payload.action === "test") {
+      scheduleStatus = { key: "scheduleTestStarted" };
+      waitForJob(response.job).then(async () => {
+        scheduleStatus = { key: "scheduleTestReady" };
+        if (currentTab === "schedules") {
+          activateTab("history");
+          await openHistory(response.job);
+        }
+      }).catch((error) => {
+        scheduleStatus = { key: error.message, values: { detail: error.cause } };
+      }).finally(() => {
+        refreshHistory();
+        refreshActive();
+        renderSchedules();
+      });
+    }
     if (["run", "run_all"].includes(payload.action)) {
       scheduleStatus = { key: response.skipped ? "scheduleRunSkipped" : response.queued ? "scheduleRunQueued" : "scheduleStarted" };
       if (response.job) waitForJob(response.job).catch(() => {}).finally(() => {

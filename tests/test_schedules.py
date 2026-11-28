@@ -87,6 +87,16 @@ class ScheduleTest(unittest.TestCase):
                     "scope": scope, "rule": {"repeat": "daily", "timezone": "Europe/Warsaw", "time": "03:00"}})
                 schedule = saved["schedule"]
                 identifier = schedule["id"]
+                test_schedule = server.schedule_action({"action": "save", "scope": {**scope, "all_history": True},
+                                                        "rule": schedule["rule"]})["schedule"]
+                job = server.schedule_action({"action": "test", "id": test_schedule["id"]})["job"]
+                tested = server.jobs[job][1].result(timeout=5)
+                self.assertEqual(tested["candidates"], 3)
+                self.assertNotIn("token", tested)
+                self.assertFalse(server.history.get(job)["applying"])
+                self.assertEqual(server.schedules.get(test_schedule["id"])["due"], test_schedule["due"])
+                self.assertEqual(server.previews.plan[0], preview["token"])
+                server.schedule_action({"action": "delete", "id": test_schedule["id"]})
                 server.schedule_action({"action": "pause", "id": identifier})
                 self.assertFalse(server.schedules.get(identifier)["enabled"])
                 server.schedule_action({"action": "resume", "id": identifier})
@@ -152,6 +162,12 @@ class ScheduleTest(unittest.TestCase):
                 with self.assertRaisesRegex(RequestError, "scheduleAllSimplifyOnly"):
                     server.schedule_action({"action": "save", "name": "Invalid",
                         "scope": {**purge_scope, "all_history": True}, "rule": rule})
+                with patch("recorder.queue_purge") as purge:
+                    job = server.schedule_action({"action": "test", "id": purge_schedule["id"]})["job"]
+                    tested = server.jobs[job][1].result(timeout=5)
+                    self.assertNotIn("token", tested)
+                    self.assertEqual(tested["candidates"], 0)
+                    purge.assert_not_called()
                 server.schedule_action({"action": "delete", "id": purge_schedule["id"]})
                 server.schedule_action({"action": "delete", "id": identifier})
                 self.assertEqual(server.schedules.list(), [])

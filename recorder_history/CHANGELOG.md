@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.7
+
+- Add a read-only test action next to the manual schedule run and save its result in operation history.
+
 ## 0.9.6
 
 - Queue scheduled cleanup requests persistently and let each schedule skip overlaps, keep one waiting run, or queue every run.

@@ -47,8 +47,8 @@ class Server(ThreadingHTTPServer):
         self.schedule_thread = threading.Thread(target=self.run_schedules, daemon=True)
         self.schedule_thread.start()
 
-    def launch_schedule(self, schedule, queue_id, all_history=False):
-        payload = {**schedule["scope"], "direct": True, "schedule_name": schedule["name"],
+    def launch_schedule(self, schedule, queue_id=None, all_history=False, preview=False):
+        payload = {**schedule["scope"], "direct": not preview, "schedule_name": schedule["name"],
                    "schedule_id": schedule["id"]}
         days = payload.get("keep_days", 0)
         use_all = payload.pop("all_history", False) or all_history
@@ -88,6 +88,8 @@ class Server(ThreadingHTTPServer):
                     raise RequestError("cleanupForbidden")
                 return {"schedule": self.schedules.save(payload)}
             schedule = self.schedules.get(payload.get("id"))
+            if action == "test":
+                return {"job": self.launch_schedule(schedule, preview=True)}
             if action in ("run", "run_all"):
                 if not self.cleanup:
                     raise RequestError("cleanupForbidden")
@@ -181,7 +183,11 @@ class Server(ThreadingHTTPServer):
             elif job.operation == "repack":
                 result = self.repack.run(payload, job)
             else:
-                result = run(self.backend, payload, self.secret, self.cleanup, job, self.previews)
+                schedule_test = job.schedule_id is not None and not job.applying
+                result = run(self.backend, payload, self.secret, self.cleanup and not schedule_test,
+                             job, None if schedule_test else self.previews)
+                if schedule_test:
+                    result.pop("token", None)
             result["duration"] = time.monotonic() - job.started_monotonic
             if result.get("queued"):
                 status = "queued"
