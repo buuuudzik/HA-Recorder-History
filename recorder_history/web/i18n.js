@@ -2,6 +2,9 @@
 
 const messages = {
   "en": {
+    "liveSampleChart": "Chart comparing original readings with the readings after cleanup",
+    "liveSampleOriginal": "Original readings",
+    "liveSampleRetained": "After cleanup",
     "scheduleSearch": "Search schedules by name or entity",
     "scheduleNoMatches": "No matching schedules.",
     "scheduleQueueTitle": "Schedule queue",
@@ -384,6 +387,9 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "liveSampleChart": "Porównanie oryginalnych pomiarów z przebiegiem po czyszczeniu",
+    "liveSampleOriginal": "Oryginalne pomiary",
+    "liveSampleRetained": "Po czyszczeniu",
     "scheduleSearch": "Szukaj harmonogramów po nazwie lub encji",
     "scheduleNoMatches": "Brak pasujących harmonogramów.",
     "scheduleQueueTitle": "Kolejka harmonogramów",
@@ -766,6 +772,9 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "liveSampleChart": "Vergleich zwischen ursprünglichen und bereinigten Messwerten",
+    "liveSampleOriginal": "Ursprüngliche Messwerte",
+    "liveSampleRetained": "Nach der Bereinigung",
     "scheduleSearch": "Zeitpläne nach Name oder Entität suchen",
     "scheduleNoMatches": "Keine passenden Zeitpläne.",
     "scheduleQueueTitle": "Zeitplan-Warteschlange",
@@ -1148,6 +1157,9 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "liveSampleChart": "Comparaison des mesures avant et après nettoyage",
+    "liveSampleOriginal": "Mesures d’origine",
+    "liveSampleRetained": "Après nettoyage",
     "scheduleSearch": "Rechercher par nom ou entité",
     "scheduleNoMatches": "Aucune planification correspondante.",
     "scheduleQueueTitle": "File des planifications",
@@ -1530,6 +1542,9 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "liveSampleChart": "Comparación de las mediciones antes y después de la limpieza",
+    "liveSampleOriginal": "Mediciones originales",
+    "liveSampleRetained": "Tras la limpieza",
     "scheduleSearch": "Buscar programaciones por nombre o entidad",
     "scheduleNoMatches": "No hay programaciones coincidentes.",
     "scheduleQueueTitle": "Cola de programaciones",

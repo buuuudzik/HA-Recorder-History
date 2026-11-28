@@ -431,3 +431,11 @@ dialog::backdrop { background: #06171999; }
 .schedule-search-icon { position: relative; display: block; }
 .schedule-search-icon .action-icon { position: absolute; top: 50%; inset-inline-start: .6rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 #schedule-search { padding-inline-start: 2rem; }
+
+.live-sample-figure { margin: .4rem 0 .65rem; }
+#live-sample-chart { display: block; width: 100%; max-width: 850px; height: auto; }
+.live-sample-figure figcaption { display: flex; flex-wrap: wrap; gap: .35rem 1rem; font-size: .82rem; }
+.live-sample-figure figcaption span { display: inline-flex; align-items: center; gap: .35rem; }
+.live-sample-figure figcaption span::before { content: ""; width: 1.1rem; border-top: 2px solid currentColor; }
+.live-chart-original { color: var(--muted); }
+.live-chart-retained { color: var(--danger); }

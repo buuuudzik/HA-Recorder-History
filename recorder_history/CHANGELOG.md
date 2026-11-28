@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.19
+
+- Compare original and simplified numeric readings on a chart in the live duplicate preview.
+
 ## 0.9.18
 
 - Add live filtering of saved schedules by schedule name, entity name or entity ID.

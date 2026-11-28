@@ -592,15 +592,24 @@ function renderSampleTable(id, sample, operation) {
 let chartRows = [];
 let chartResult;
 
-function chartSample() {
-  const canvas = $("sample-chart");
+function chartPoints(sample) {
+  if (new Set(sample.map((row) => row.entity)).size !== 1) return [];
+  return sample.map((row, index) => {
+    const value = row.state != null && /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(row.state)
+      ? Number(row.state) : NaN;
+    return { value: Number.isFinite(value) ? value : null, index, candidate: row.candidate ?? true };
+  });
+}
+
+function chartSample(canvas = $("sample-chart"), rows = chartRows, comparison = false) {
   const context = canvas.getContext("2d");
   const theme = getComputedStyle(document.documentElement);
-  const values = chartRows.map((point) => point.value);
+  const numeric = rows.filter((point) => point.value !== null);
+  const values = numeric.map((point) => point.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const left = 106, right = canvas.width - 20, top = 20, bottom = canvas.height - 30;
-  const x = (row) => left + (right - left) * (row.index / Math.max(1, chartRows.at(-1).index));
+  const x = (row) => left + (right - left) * (row.index / Math.max(1, rows.at(-1).index));
   const scale = Math.max(Math.abs(min), Math.abs(max), Number.MIN_VALUE);
   const spread = max / scale - min / scale;
   const y = (row) => spread ? bottom - (bottom - top) * ((row.value / scale - min / scale) / spread)
@@ -614,7 +623,47 @@ function chartSample() {
   context.fillText(format.format(max), 6, top + 12);
   if (min !== max) context.fillText(format.format(min), 6, bottom);
   context.fillText(t("sampleOrder"), left, bottom + 22);
-  for (const point of chartRows) {
+  if (comparison) {
+    const original = theme.getPropertyValue("--muted");
+    const simplified = theme.getPropertyValue("--danger");
+    const line = (color, retained) => {
+      context.strokeStyle = color;
+      context.lineWidth = retained ? 2.8 : 1.4;
+      context.beginPath();
+      let previous;
+      for (const point of rows) {
+        if (retained && point.candidate) {
+          if (previous) context.lineTo(x(point), y(previous));
+          continue;
+        }
+        if (point.value === null) {
+          previous = undefined;
+          continue;
+        }
+        if (previous) {
+          if (retained) context.lineTo(x(point), y(previous));
+          context.lineTo(x(point), y(point));
+        } else context.moveTo(x(point), y(point));
+        previous = point;
+      }
+      context.stroke();
+    };
+    const dots = (color, candidates, radius) => {
+      context.fillStyle = color;
+      for (const point of numeric) {
+        if (point.candidate !== candidates) continue;
+        context.beginPath();
+        context.arc(x(point), y(point), radius, 0, Math.PI * 2);
+        context.fill();
+      }
+    };
+    line(original, false);
+    dots(original, true, 2);
+    line(simplified, true);
+    dots(simplified, false, 3.2);
+    return;
+  }
+  for (const point of numeric) {
     context.fillStyle = theme.getPropertyValue(point.candidate ? "--danger" : "--accent-ink");
     context.beginPath();
     context.arc(x(point), y(point), 3.5, 0, Math.PI * 2);
@@ -639,14 +688,10 @@ function sampleExtras(result, sample, showSuggestions) {
   if (showSuggestions && result.unusual_states) {
     $("unusual-state-options").replaceChildren(...unusual.map(([state]) => new Option(state, state)));
   }
-  chartRows = new Set(sample.map((row) => row.entity)).size === 1 ? sample.flatMap((row, index) => {
-    const value = row.state != null && /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(row.state)
-      ? Number(row.state) : NaN;
-    return Number.isFinite(value) ? [{ value, index, candidate: row.candidate ?? true }] : [];
-  }) : [];
+  chartRows = chartPoints(sample);
   const toggle = $("sample-chart-toggle");
   const canvas = $("sample-chart");
-  toggle.hidden = chartRows.length < 2;
+  toggle.hidden = chartRows.filter((point) => point.value !== null).length < 2;
   if (toggle.hidden || chartResult !== result) {
     canvas.hidden = true;
     toggle.setAttribute("aria-expanded", "false");
@@ -1008,6 +1053,11 @@ function renderActive() {
       liveSampleKey = key;
       $("live-sample-title").textContent = t("liveSampleTitle", { entries: sample.length });
       renderSampleTable("live-sample-table", sample, active.operation);
+      const points = chartPoints(sample);
+      const chart = $("live-sample-chart");
+      $("live-sample-figure").hidden = points.filter((point) => point.value !== null).length < 2
+        || !points.some((point) => point.value !== null && !point.candidate);
+      if (!$("live-sample-figure").hidden) chartSample(chart, points, true);
     }
   }
   if (!active) {

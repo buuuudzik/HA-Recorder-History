@@ -114,6 +114,13 @@
         <div id="analysis-results" class="content">
           <section id="live-sample" aria-labelledby="live-sample-title" hidden>
             <h2 id="live-sample-title"></h2>
+            <figure id="live-sample-figure" class="live-sample-figure" hidden>
+              <canvas id="live-sample-chart" width="850" height="235" role="img" data-aria-label="liveSampleChart"></canvas>
+              <figcaption>
+                <span class="live-chart-original" data-i18n="liveSampleOriginal">Original readings</span>
+                <span class="live-chart-retained" data-i18n="liveSampleRetained">After cleanup</span>
+              </figcaption>
+            </figure>
             <div id="live-sample-table" class="table-scroll" tabindex="0" role="region" data-aria-label="sampleTable"></div>
           </section>
           <section id="result" aria-labelledby="result-title" hidden>
