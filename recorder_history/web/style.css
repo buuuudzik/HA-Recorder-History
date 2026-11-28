@@ -399,3 +399,9 @@ dialog::backdrop { background: #06171999; }
 @media (max-width: 630px) {
   #schedule-table tr:has(.running-badge) { box-shadow: inset .24rem 0 var(--large-ink); }
 }
+
+.schedule-entity-readings { display: flex; align-items: center; gap: .35rem; }
+.schedule-entity-readings dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; flex: 1; min-width: 0; margin: 0; }
+.schedule-entity-readings dl > div { background: var(--muted-surface); border-radius: .4rem; padding: .3rem .45rem; }
+.schedule-entity-readings dt { color: var(--muted); font-size: .75rem; }
+.schedule-entity-readings dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }

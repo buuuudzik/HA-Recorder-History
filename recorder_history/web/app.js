@@ -743,7 +743,10 @@ function activateTab(tab, focus = false) {
   if (tab === "repack") checkRepack();
   if (tab === "summary") refreshSummary();
   if (tab === "history") refreshHistory();
-  if (tab === "schedules") loadSchedules();
+  if (tab === "schedules") {
+    loadSchedules();
+    requestScheduleReadings();
+  }
   if (focus) $(`tab-${tab}`).focus();
 }
 
@@ -1371,6 +1374,13 @@ function positionExtrema() {
   tooltip.style.top = `${below + height + 8 <= innerHeight ? below : Math.max(8, bounds.top - height - 6)}px`;
 }
 
+function todayEntityRange(entity) {
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  return new URLSearchParams({ entity, start: start.getTime() / 1000, end: end.getTime() / 1000 });
+}
+
 async function toggleExtrema(entity, button) {
   if (extremaAnchor === button) {
     closeExtrema();
@@ -1384,10 +1394,7 @@ async function toggleExtrema(entity, button) {
   tooltip.textContent = t("inventoryExtremaLoading");
   tooltip.hidden = false;
   positionExtrema();
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  const params = new URLSearchParams({ entity, start: start.getTime() / 1000, end: end.getTime() / 1000 });
+  const params = todayEntityRange(entity);
   try {
     const result = await jsonResponse(await fetch(`./api/inventory/extrema?${params}`));
     if (request !== extremaRequest) return;
@@ -2034,6 +2041,38 @@ function renderSchedules() {
     }));
 }
 
+let scheduleReadingTimer;
+let scheduleReadingRequest;
+
+function requestScheduleReadings(delay = 0) {
+  clearTimeout(scheduleReadingTimer);
+  scheduleReadingRequest?.abort();
+  const entity = $("schedule-entity").value.trim();
+  const valid = /^[a-z0-9_]+\.[a-z0-9_]+$/.test(entity);
+  $("schedule-readings").hidden = !valid;
+  if (!valid) return;
+  for (const value of ["current", "min", "max"]) $(`schedule-reading-${value}`).textContent = "…";
+  const request = new AbortController();
+  scheduleReadingRequest = request;
+  scheduleReadingTimer = setTimeout(() => {
+    const options = { signal: request.signal };
+    const update = (field, value) => {
+      if (!request.signal.aborted) $(`schedule-reading-${field}`).textContent = value ?? "—";
+    };
+    const current = new URLSearchParams({ entity });
+    fetch(`./api/entity-state?${current}`, options).then(jsonResponse).then(({ state, unit }) => {
+      update("current", state == null ? null : [state, unit].filter(Boolean).join(" "));
+    }).catch(() => update("current", null));
+    fetch(`./api/inventory/extrema?${todayEntityRange(entity)}`, options).then(jsonResponse).then(({ min, max }) => {
+      update("min", min);
+      update("max", max);
+    }).catch(() => {
+      update("min", null);
+      update("max", null);
+    });
+  }, delay);
+}
+
 function editSchedule(item, duplicate = false) {
   editingSchedule = item;
   duplicatingSchedule = duplicate;
@@ -2049,6 +2088,7 @@ function editSchedule(item, duplicate = false) {
     }
   }
   renderSchedules();
+  requestScheduleReadings();
   $(duplicate ? "schedule-entity" : "schedule-name").focus();
 }
 
@@ -2113,6 +2153,8 @@ $("schedule-operation").addEventListener("change", () => {
   renderSchedules();
 });
 $("schedule-all-history").addEventListener("change", renderSchedules);
+$("schedule-entity").addEventListener("input", () => requestScheduleReadings(350));
+$("schedule-refresh-readings").addEventListener("click", () => requestScheduleReadings());
 for (const field of ["schedule-entity", "schedule-days", "schedule-delta", "schedule-state"]) {
   $(field).addEventListener("input", () => {
     renderScheduleExample();

@@ -2,6 +2,10 @@
 
 const messages = {
   "en": {
+    "scheduleCurrentValue": "Current state",
+    "scheduleTodayMin": "Today’s min",
+    "scheduleTodayMax": "Today’s max",
+    "scheduleRefreshReadings": "Refresh entity values",
     "inventoryExtrema": "Show today’s minimum and maximum",
     "inventoryExtremaLoading": "Reading today’s values…",
     "inventoryExtremaEmpty": "No numeric readings today.",
@@ -367,6 +371,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "scheduleCurrentValue": "Bieżąca wartość",
+    "scheduleTodayMin": "Min. dzisiaj",
+    "scheduleTodayMax": "Maks. dzisiaj",
+    "scheduleRefreshReadings": "Odśwież wartości encji",
     "inventoryExtrema": "Pokaż dzisiejsze minimum i maksimum",
     "inventoryExtremaLoading": "Odczytywanie dzisiejszych wartości…",
     "inventoryExtremaEmpty": "Brak dzisiejszych pomiarów liczbowych.",
@@ -732,6 +740,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "scheduleCurrentValue": "Aktueller Zustand",
+    "scheduleTodayMin": "Min. heute",
+    "scheduleTodayMax": "Max. heute",
+    "scheduleRefreshReadings": "Entitätswerte aktualisieren",
     "inventoryExtrema": "Heutiges Minimum und Maximum anzeigen",
     "inventoryExtremaLoading": "Heutige Werte werden gelesen…",
     "inventoryExtremaEmpty": "Heute keine numerischen Messwerte.",
@@ -1097,6 +1109,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "scheduleCurrentValue": "État actuel",
+    "scheduleTodayMin": "Min. du jour",
+    "scheduleTodayMax": "Max. du jour",
+    "scheduleRefreshReadings": "Actualiser les valeurs de l’entité",
     "inventoryExtrema": "Afficher le minimum et le maximum du jour",
     "inventoryExtremaLoading": "Lecture des valeurs du jour…",
     "inventoryExtremaEmpty": "Aucune mesure numérique aujourd’hui.",
@@ -1462,6 +1478,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "scheduleCurrentValue": "Estado actual",
+    "scheduleTodayMin": "Mín. de hoy",
+    "scheduleTodayMax": "Máx. de hoy",
+    "scheduleRefreshReadings": "Actualizar valores de la entidad",
     "inventoryExtrema": "Mostrar el mínimo y el máximo de hoy",
     "inventoryExtremaLoading": "Leyendo los valores de hoy…",
     "inventoryExtremaEmpty": "No hay mediciones numéricas hoy.",

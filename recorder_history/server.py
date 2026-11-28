@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from database import DatabaseError, RequestError, from_options
-from ha_recorder import get_entity_directory
+from ha_recorder import get_entity_directory, read_entity_state
 from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import Repack, database_size
@@ -269,6 +269,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, self.server.schedule_overview())
         elif path == "/api/entity-names":
             self.send_json(200, {**get_entity_directory(), "entities": self.server.inventory.entity_ids()})
+        elif path == "/api/entity-state":
+            self.entity_state(url.query)
         elif path == "/api/repack":
             try:
                 self.send_json(200, self.server.repack.space())
@@ -291,6 +293,22 @@ class Handler(BaseHTTPRequestHandler):
             self.job_result(path.removeprefix("/api/jobs/"))
         else:
             self.send_json(404, {"error": "notFound"})
+
+    def entity_state(self, query):
+        entity = parse_qs(query).get("entity", [""])[0]
+        if not ENTITY_ID.fullmatch(entity):
+            self.send_json(400, {"error": "invalidEntities"})
+            return
+        try:
+            snapshot = read_entity_state(entity)
+        except (OSError, ValueError):
+            self.send_json(503, {"error": "purgeUnavailable"})
+            return
+        state = snapshot.get("state") if isinstance(snapshot, dict) else None
+        attributes = snapshot.get("attributes") if isinstance(snapshot, dict) else None
+        unit = attributes.get("unit_of_measurement") if isinstance(attributes, dict) else None
+        self.send_json(200, {"state": state if isinstance(state, str) else None,
+                             "unit": unit if isinstance(unit, str) else None})
 
     def inventory_extrema(self, query):
         params = parse_qs(query)

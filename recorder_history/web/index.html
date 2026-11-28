@@ -264,6 +264,15 @@
               <div class="schedule-fields">
                 <label><span data-i18n="scheduleOptionalName">Schedule name (optional)</span><input id="schedule-name" maxlength="100"></label>
                 <label><span data-i18n="entity">Entity</span><input id="schedule-entity" required placeholder="sensor.temperature"></label>
+                <div class="schedule-entity-readings schedule-wide" id="schedule-readings" hidden>
+                  <dl aria-live="polite">
+                    <div><dt data-i18n="scheduleCurrentValue">Current state</dt><dd id="schedule-reading-current">—</dd></div>
+                    <div><dt data-i18n="scheduleTodayMin">Today’s min</dt><dd id="schedule-reading-min">—</dd></div>
+                    <div><dt data-i18n="scheduleTodayMax">Today’s max</dt><dd id="schedule-reading-max">—</dd></div>
+                  </dl>
+                  <button id="schedule-refresh-readings" class="icon-button" type="button"
+                    data-icon="refresh" data-tooltip="scheduleRefreshReadings"></button>
+                </div>
                 <label class="schedule-wide"><span data-i18n="operation">Operation</span><select id="schedule-operation">
                   <option value="simplify" data-i18n="scheduleSimplify">Deduplicate measurements</option>
                   <option value="purge" data-i18n="schedulePurge">Delete old entries</option>

@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.14
+
+- Show the entity’s current state and today’s numeric minimum and maximum in the schedule editor.
+
 ## 0.9.13
 
 - Highlight running schedules and their status in the schedule list and operation history.
