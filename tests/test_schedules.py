@@ -116,3 +116,12 @@ class ScheduleTest(unittest.TestCase):
                 server.schedule_action({"action": "delete", "id": purge_schedule["id"]})
                 server.schedule_action({"action": "delete", "id": identifier})
                 self.assertEqual(server.schedules.list(), [])
+                unnamed = server.schedule_action({"action": "save", "name": "  ", "scope": scope,
+                                                  "rule": rule})["schedule"]
+                self.assertEqual(unnamed["name"], "")
+                job = server.schedule_action({"action": "run", "id": unnamed["id"]})["job"]
+                server.jobs[job][1].result(timeout=5)
+                saved_scope = server.history.get(job)["scope"]
+                self.assertEqual(saved_scope["schedule_name"], "")
+                self.assertEqual(saved_scope["entities"], "sensor.test")
+                self.assertEqual(saved_scope["keep_days"], 1)

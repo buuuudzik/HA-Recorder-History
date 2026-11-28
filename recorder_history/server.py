@@ -59,7 +59,6 @@ class Server(ThreadingHTTPServer):
                 payload["end"] = time.time() - days * 86400
             else:
                 payload["all_history"] = True
-            del payload["keep_days"]
         advancement = (schedule["id"], next_run(schedule["rule"], time.time())) if scheduled else None
         return self.submit(payload, advancement)
 
@@ -125,6 +124,9 @@ class Server(ThreadingHTTPServer):
                              scannable=operation == "inventory" and payload.get("mode") in ("all", "missing", "single", "filtered"))
             job.schedule_id = payload.get("schedule_id")
             job.schedule_name = payload.get("schedule_name")
+            if job.schedule_id:
+                job.schedule_scope = {key: payload[key] for key in ("entities", "delta", "keep_days", "all_history")
+                                      if key in payload}
             self.history.start(job, payload, advancement)
             if len(self.jobs) >= 32:
                 del self.jobs[next(iter(self.jobs))]

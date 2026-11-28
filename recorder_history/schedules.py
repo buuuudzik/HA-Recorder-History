@@ -59,10 +59,10 @@ class Schedules:
         return self.decode(row)
 
     def save(self, payload):
-        name = payload.get("name")
+        name = payload.get("name", "")
         rule = payload.get("rule")
         scope = payload.get("scope")
-        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100 or not isinstance(rule, dict) or not isinstance(scope, dict):
+        if not isinstance(name, str) or len(name.strip()) > 100 or not isinstance(rule, dict) or not isinstance(scope, dict):
             raise RequestError("invalidSchedule")
         operation = scope.get("operation")
         if operation not in ("simplify", "purge"):

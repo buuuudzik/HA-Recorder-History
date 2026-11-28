@@ -38,6 +38,7 @@ class JobControl:
         self.cleanup_progress = None
         self.schedule_id = None
         self.schedule_name = None
+        self.schedule_scope = None
         self.scannable = scannable or pausable
         self.scan_started = False
         self.pending_entities = OrderedDict()
@@ -182,6 +183,7 @@ class JobControl:
                 "cleanup_progress": self.cleanup_progress,
                 "schedule_id": self.schedule_id,
                 "schedule_name": self.schedule_name,
+                "schedule_scope": self.schedule_scope,
                 "pausable": self.pausable and self.cancellable and not self.cancelled.is_set(),
                 "pause_state": self.pause_state,
                 "progress": dict(zip(("done", "total", "entity"), progress)) if progress else None}

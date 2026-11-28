@@ -360,6 +360,9 @@ async function loadEntityNames() {
     const { names } = await jsonResponse(await fetch("./api/entity-names"));
     entityNames = new Map(Object.entries(names));
     for (const element of document.querySelectorAll("[data-entity-name]")) showEntityName(element);
+    if (currentTab === "schedules") renderSchedules();
+    renderHistory();
+    renderActive();
   } catch {
     // Recorded IDs remain available when Home Assistant cannot supply names.
   }
@@ -764,14 +767,40 @@ let refreshingActive = false;
 let cancelling = false;
 let changingPause = false;
 
+function scheduleDisplayName(name, scope, operation = scope.operation) {
+  if (name?.trim()) return name;
+  const entity = entityNames.get(scope.entities) || scope.entities;
+  const days = scope.keep_days;
+  const delta = Number(scope.delta);
+  const all = scope.all_history || days === 0;
+  const key = operation === "purge"
+    ? (all ? "scheduleNamePurgeAll" : "scheduleNamePurgeDays")
+    : (all ? "scheduleNameDedupAll" : "scheduleNameDedup");
+  return t(key, { entity, days, delta: Number.isFinite(delta) ? num.format(delta) : scope.delta });
+}
+
+function previewScheduleName() {
+  const name = $("schedule-name");
+  const entities = $("schedule-entity").value.trim();
+  const operation = $("schedule-operation").value;
+  const keep_days = $("schedule-days").valueAsNumber;
+  const all_history = operation === "simplify" && $("schedule-all-history").checked;
+  const delta = $("schedule-delta").value.trim().replace(",", ".");
+  const valid = entities && (all_history || Number.isInteger(keep_days)) && (operation === "purge" || delta);
+  name.placeholder = valid ? scheduleDisplayName("", { entities, operation, keep_days, all_history, delta })
+    : t("scheduleNameAutomatic");
+}
+
 function operationLabel(entry) {
   if (entry.operation === "repack") return t("repackTitle");
   if (entry.operation === "inventory" && entry.scope?.mode) return t(inventoryModeKeys[entry.scope.mode]);
   const operation = t(operationKeys[entry.operation]);
   const label = entry.applying ? t("applyOperation", { operation }) : operation;
   const schedule = entry.schedule_name ?? entry.scope?.schedule_name;
-  const scope = entry.scope?.all_history ? ` · ${t("allDates")}` : "";
-  return schedule ? `${label} · ${schedule}${scope}` : label;
+  const details = entry.schedule_scope ?? entry.scope;
+  if (schedule == null) return label;
+  if (!schedule && details?.entities) return `${label} · ${scheduleDisplayName("", details, entry.operation)}`;
+  return `${label} · ${schedule}${details?.all_history ? ` · ${t("allDates")}` : ""}`;
 }
 
 function localDate(timestamp) {
@@ -1690,6 +1719,7 @@ function renderSchedules() {
     $(`schedule-${field}`).disabled = !simplify || !cleanupAllowed || scheduleBusy;
   }
   renderScheduleExample();
+  previewScheduleName();
   const repeat = $("schedule-repeat").value;
   for (const [field, mode] of [["date", "once"], ["weekday", "weekly"], ["monthday", "monthly"]]) {
     $(`schedule-${field}-field`).hidden = repeat !== mode;
@@ -1743,7 +1773,7 @@ function renderSchedules() {
       const day = rule.repeat === "weekly" ? weekday.options[rule.weekday].textContent
         : rule.repeat === "monthly" ? num.format(rule.monthday) : (rule.date ?? "");
       const scope = allHistory ? t("scheduleAllDedupe") : t("historyKeepDays", { days: item.scope.keep_days });
-      return [item.name, entityCell(item.scope.entities), `${t(operationKeys[item.scope.operation])} · ${scope}`,
+      return [scheduleDisplayName(item.name, item.scope), entityCell(item.scope.entities), `${t(operationKeys[item.scope.operation])} · ${scope}`,
         [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · "),
         item.enabled && item.due ? localDate(item.due) : t("scheduleInactive"), actions];
     }));
@@ -1811,7 +1841,10 @@ $("schedule-operation").addEventListener("change", () => {
 });
 $("schedule-all-history").addEventListener("change", renderSchedules);
 for (const field of ["schedule-entity", "schedule-days", "schedule-delta", "schedule-state"]) {
-  $(field).addEventListener("input", renderScheduleExample);
+  $(field).addEventListener("input", () => {
+    renderScheduleExample();
+    previewScheduleName();
+  });
 }
 $("schedule-repeat").addEventListener("change", renderSchedules);
 $("schedule-reset").addEventListener("click", () => editSchedule());

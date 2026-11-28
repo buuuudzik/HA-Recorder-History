@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.5
+
+- Generate names for unnamed schedules using the entity name and cleanup settings.
+
 ## 0.9.4
 
 - Adapt the schedule example values and units to recognizable entity types without reading Recorder history.
