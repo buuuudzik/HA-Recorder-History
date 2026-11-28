@@ -108,6 +108,13 @@ class ScheduleTest(unittest.TestCase):
                     "scope": scope, "rule": {"repeat": "daily", "timezone": "Europe/Warsaw", "time": "03:00"}})
                 schedule = saved["schedule"]
                 identifier = schedule["id"]
+                self.assertIsNone(server.schedule_overview()["schedules"][0]["measurement"])
+                measure = server.submit({"operation": "inventory", "mode": "single", "entities": "sensor.test"})
+                server.jobs[measure][1].result(timeout=5)
+                measurement = server.schedule_overview()["schedules"][0]["measurement"]
+                self.assertEqual(measurement["entries"], 9)
+                self.assertGreater(measurement["stored_bytes"], 0)
+                self.assertGreater(measurement["measured"], 0)
                 test_schedule = server.schedule_action({"action": "save", "scope": {**scope, "all_history": True},
                                                         "rule": schedule["rule"]})["schedule"]
                 job = server.schedule_action({"action": "test", "id": test_schedule["id"]})["job"]

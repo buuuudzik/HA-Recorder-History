@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.10
+
+- Show the latest saved full-entity inventory measurement next to each schedule.
+
 ## 0.9.9
 
 - Duplicate schedule settings and require explicit confirmation when the copied schedule targets the same entity.

@@ -1706,6 +1706,23 @@ function renderScheduleExample() {
   });
 }
 
+function scheduleEntityCell(item) {
+  const cell = document.createElement("div");
+  const measurement = item.measurement;
+  const estimate = measurement ? t("scheduleEntityEstimate", {
+    entries: measurement.entries, size: bytes(measurement.stored_bytes),
+  }) : t("scheduleEntityNotMeasured");
+  const details = textElement("small", estimate);
+  details.className = "schedule-entity-estimate";
+  cell.append(entityCell(item.scope.entities), details);
+  if (measurement) {
+    const date = textElement("small", t("scheduleEntityMeasuredAt", { date: localDate(measurement.measured) }));
+    date.className = "schedule-entity-estimate";
+    cell.append(date);
+  }
+  return cell;
+}
+
 function renderSchedules() {
   const weekday = $("schedule-weekday");
   const selected = weekday.value;
@@ -1795,7 +1812,7 @@ function renderSchedules() {
       const day = rule.repeat === "weekly" ? weekday.options[rule.weekday].textContent
         : rule.repeat === "monthly" ? num.format(rule.monthday) : (rule.date ?? "");
       const scope = allHistory ? t("scheduleAllDedupe") : t("historyKeepDays", { days: item.scope.keep_days });
-      return [scheduleDisplayName(item.name, item.scope), entityCell(item.scope.entities), `${t(operationKeys[item.scope.operation])} · ${scope}`,
+      return [scheduleDisplayName(item.name, item.scope), scheduleEntityCell(item), `${t(operationKeys[item.scope.operation])} · ${scope}`,
         [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · "),
         [item.enabled && item.due ? localDate(item.due) : t("scheduleInactive"),
           active?.schedule_id === item.id ? t("historyRunning") : "",

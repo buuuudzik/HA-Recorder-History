@@ -356,3 +356,5 @@ dialog::backdrop { background: #06171999; }
   #schedule-table td:nth-child(5)::before { content: attr(data-label); margin-inline-end: .4rem; color: var(--muted); }
   #schedule-table .history-actions { flex-wrap: wrap; }
 }
+
+.schedule-entity-estimate { display: block; color: var(--muted); font-size: .77rem; overflow-wrap: anywhere; }

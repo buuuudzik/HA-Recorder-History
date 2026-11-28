@@ -89,6 +89,22 @@ class Inventory:
                 "total": totals["total"], "pending": totals["total"] - totals["measured"],
                 "small": totals["small"], "medium": totals["medium"], "large": totals["large"]}
 
+    def measurements(self, entities):
+        identifiers = sorted(set(entities))
+        measured = {}
+        with self.history.connect() as db:
+            for start in range(0, len(identifiers), 500):
+                batch = identifiers[start:start + 500]
+                placeholders = ",".join("?" for _ in batch)
+                rows = db.execute(f"""
+                    SELECT entity, measured, entries, stored_bytes
+                    FROM inventory
+                    WHERE catalog = ? AND entity IN ({placeholders})
+                      AND measured IS NOT NULL AND entries IS NOT NULL AND stored_bytes IS NOT NULL
+                """, (self.key, *batch))
+                measured.update((row["entity"], dict(row)) for row in rows)
+        return measured
+
     def summary(self):
         with self.history.connect() as db:
             db.execute("BEGIN")

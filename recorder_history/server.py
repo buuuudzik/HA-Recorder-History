@@ -47,6 +47,12 @@ class Server(ThreadingHTTPServer):
         self.schedule_thread = threading.Thread(target=self.run_schedules, daemon=True)
         self.schedule_thread.start()
 
+    def schedule_overview(self):
+        schedules = self.schedules.list()
+        measurements = self.inventory.measurements(item["scope"]["entities"] for item in schedules)
+        return {"schedules": [{**item, "measurement": measurements.get(item["scope"]["entities"])}
+                              for item in schedules]}
+
     def launch_schedule(self, schedule, queue_id=None, all_history=False, preview=False):
         payload = {**schedule["scope"], "direct": not preview, "schedule_name": schedule["name"],
                    "schedule_id": schedule["id"]}
@@ -260,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/config":
             self.send_json(200, {"cleanup": self.server.cleanup})
         elif path == "/api/schedules":
-            self.send_json(200, {"schedules": self.server.schedules.list()})
+            self.send_json(200, self.server.schedule_overview())
         elif path == "/api/entity-names":
             self.send_json(200, {"names": get_entity_names()})
         elif path == "/api/repack":
