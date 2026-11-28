@@ -764,7 +764,8 @@ function operationLabel(entry) {
   const operation = t(operationKeys[entry.operation]);
   const label = entry.applying ? t("applyOperation", { operation }) : operation;
   const schedule = entry.schedule_name ?? entry.scope?.schedule_name;
-  return schedule ? `${label} · ${schedule}` : label;
+  const scope = entry.scope?.all_history ? ` · ${t("allDates")}` : "";
+  return schedule ? `${label} · ${schedule}${scope}` : label;
 }
 
 function localDate(timestamp) {
@@ -1578,6 +1579,11 @@ function renderSchedules() {
     : cleanupAllowed ? "" : t("cleanupDisabled");
   for (const field of scheduleForm.elements) field.disabled = !cleanupAllowed || scheduleBusy;
   const simplify = $("schedule-operation").value === "simplify";
+  const allHistory = $("schedule-all-history");
+  $("schedule-all-field").hidden = !simplify;
+  allHistory.disabled = !simplify || !cleanupAllowed || scheduleBusy;
+  $("schedule-days").disabled = !cleanupAllowed || scheduleBusy || (simplify && allHistory.checked);
+  $("schedule-days").min = simplify && !allHistory.checked ? "1" : "0";
   for (const field of ["delta", "state"]) $(`schedule-${field}-field`).hidden = !simplify;
   const repeat = $("schedule-repeat").value;
   for (const [field, mode] of [["date", "once"], ["weekday", "weekly"], ["monthday", "monthly"]]) {
@@ -1603,9 +1609,23 @@ function renderSchedules() {
         actions.append(button);
       };
       add("scheduleEdit", () => editSchedule(item), !cleanupAllowed);
-      add("scheduleRun", () => {
-        if (window.confirm(t("directConfirm"))) scheduleAction({ action: "run", id: item.id });
+      const simplify = item.scope.operation === "simplify";
+      const allHistory = simplify && (item.scope.all_history || item.scope.keep_days === 0);
+      const runAll = (action) => {
+        const extra = item.scope.extra_state ? ` ${t("scheduleAllState", { state: item.scope.extra_state })}` : "";
+        if (window.confirm(t("scheduleAllConfirm", { entity: item.scope.entities }) + extra)) {
+          scheduleAction({ action, id: item.id });
+        }
+      };
+      add(allHistory ? "scheduleRunAll" : "scheduleRun", () => {
+        if (allHistory) runAll("run");
+        else {
+          const message = !simplify && item.scope.keep_days === 0
+            ? t("schedulePurgeAllConfirm", { entity: item.scope.entities }) : t("directConfirm");
+          if (window.confirm(message)) scheduleAction({ action: "run", id: item.id });
+        }
       }, !cleanupAllowed);
+      if (simplify && !allHistory) add("scheduleRunAll", () => runAll("run_all"), !cleanupAllowed);
       add(item.enabled ? "schedulePause" : "scheduleResume", () =>
         scheduleAction({ action: item.enabled ? "pause" : "resume", id: item.id }), !item.enabled && !cleanupAllowed);
       if (active?.schedule_id === item.id && active.cancellable) {
@@ -1617,7 +1637,8 @@ function renderSchedules() {
       const rule = item.rule;
       const day = rule.repeat === "weekly" ? weekday.options[rule.weekday].textContent
         : rule.repeat === "monthly" ? num.format(rule.monthday) : (rule.date ?? "");
-      return [item.name, entityCell(item.scope.entities), t(operationKeys[item.scope.operation]),
+      const scope = allHistory ? t("scheduleAllDedupe") : t("historyKeepDays", { days: item.scope.keep_days });
+      return [item.name, entityCell(item.scope.entities), `${t(operationKeys[item.scope.operation])} · ${scope}`,
         [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · "),
         item.enabled && item.due ? localDate(item.due) : t("scheduleInactive"), actions];
     }));
@@ -1628,6 +1649,7 @@ function editSchedule(item) {
   scheduleForm.reset();
   if (item) {
     const { scope, rule } = item;
+    $("schedule-all-history").checked = scope.operation === "simplify" && (scope.all_history || scope.keep_days === 0);
     for (const [name, value] of Object.entries({ name: item.name, entity: scope.entities, operation: scope.operation,
       days: scope.keep_days, delta: scope.delta ?? "0", state: scope.extra_state ?? "", repeat: rule.repeat,
       date: rule.date ?? "", weekday: rule.weekday ?? "0", monthday: rule.monthday ?? 1, time: rule.time })) {
@@ -1658,7 +1680,7 @@ async function scheduleAction(payload) {
   try {
     const response = await postJson("./api/schedules", payload);
     if (payload.action === "save" || (payload.action === "delete" && editingSchedule?.id === payload.id)) editSchedule();
-    if (payload.action === "run") {
+    if (["run", "run_all"].includes(payload.action)) {
       scheduleStatus = { key: "scheduleStarted" };
       waitForJob(response.job).catch(() => {}).finally(() => {
         refreshHistory();
@@ -1676,16 +1698,26 @@ async function scheduleAction(payload) {
   }
 }
 
-$("schedule-operation").addEventListener("change", renderSchedules);
+$("schedule-operation").addEventListener("change", () => {
+  if ($("schedule-operation").value === "purge" && $("schedule-days").valueAsNumber === 0) {
+    $("schedule-days").value = "30";
+  }
+  renderSchedules();
+});
+$("schedule-all-history").addEventListener("change", renderSchedules);
 $("schedule-repeat").addEventListener("change", renderSchedules);
 $("schedule-reset").addEventListener("click", () => editSchedule());
 scheduleForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (!window.confirm(t("scheduleSaveConfirm"))) return;
+  const operation = $("schedule-operation").value;
+  const days = $("schedule-days").valueAsNumber;
+  const allHistory = operation === "simplify" && $("schedule-all-history").checked;
+  const confirmation = operation === "purge" && days === 0 ? "scheduleSavePurgeAllConfirm" : "scheduleSaveConfirm";
+  if (!window.confirm(t(confirmation, { entity: $("schedule-entity").value }))) return;
   scheduleAction({
     action: "save", id: editingSchedule?.id, name: $("schedule-name").value,
-    scope: { entities: $("schedule-entity").value, operation: $("schedule-operation").value,
-      keep_days: $("schedule-days").valueAsNumber, delta: $("schedule-delta").value.trim().replace(",", "."),
+    scope: { entities: $("schedule-entity").value, operation, all_history: allHistory,
+      keep_days: allHistory && (!Number.isInteger(days) || days < 0 || days > 365000) ? 30 : days, delta: $("schedule-delta").value.trim().replace(",", "."),
       extra_state: $("schedule-state").value },
     rule: { timezone: editingSchedule?.rule.timezone ?? timezone, repeat: $("schedule-repeat").value,
       date: $("schedule-date").value, weekday: Number($("schedule-weekday").value),

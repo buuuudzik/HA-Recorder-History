@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.2
+
+- Allow one-off or recurring deduplication across all history while keeping retention-based purging separate.
+
 ## 0.9.1
 
 - Add quick date ranges for the current year, the previous two calendar years, and all history.

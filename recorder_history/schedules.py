@@ -74,8 +74,14 @@ class Schedules:
         if type(scope.get("keep_days")) is not int or not 0 <= scope["keep_days"] <= 365000:
             raise RequestError("invalidKeepDays")
         options["keep_days"] = scope["keep_days"]
+        all_history = scope.get("all_history", operation == "simplify" and scope["keep_days"] == 0)
+        if type(all_history) is not bool or (all_history and operation != "simplify"):
+            raise RequestError("scheduleAllSimplifyOnly")
         if operation == "simplify":
-            options.update(delta=scope.get("delta"), extra_state=scope.get("extra_state", ""))
+            if not all_history and scope["keep_days"] == 0:
+                raise RequestError("invalidKeepDays")
+            options.update(delta=scope.get("delta"), extra_state=scope.get("extra_state", ""),
+                           all_history=all_history)
             cleanup_options(operation, options)
         repeat = rule.get("repeat")
         if repeat not in ("once", "daily", "weekly", "monthly"):

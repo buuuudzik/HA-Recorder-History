@@ -243,6 +243,8 @@ class History:
     def start(self, job, payload, advancement=None):
         scope = {key: payload[key] for key in ("entities", "delta", "state", "extra_state", "schedule_name")
                  if isinstance(payload.get(key), str)}
+        if job.schedule_id and payload.get("all_history") is True:
+            scope["all_history"] = True
         if job.operation == "inventory" and isinstance(payload.get("mode"), str):
             scope["mode"] = payload["mode"]
         days = payload.get("keep_days")

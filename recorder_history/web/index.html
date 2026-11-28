@@ -261,6 +261,9 @@
               <option value="purge" data-i18n="purgeEntity">Purge entity history</option>
             </select></label>
             <label><span data-i18n="keepDays">Days to retain</span><input id="schedule-days" type="number" min="0" max="365000" value="30" required></label>
+            <label id="schedule-all-field" class="checkbox-label">
+              <input id="schedule-all-history" type="checkbox"><span data-i18n="scheduleAllDedupe">Deduplicate all history</span>
+            </label>
             <label id="schedule-delta-field"><span data-i18n="delta">Delta</span><input id="schedule-delta" inputmode="decimal" value="0"></label>
             <label id="schedule-state-field"><span data-i18n="extraState">Also delete this state</span><input id="schedule-state" maxlength="255" placeholder="unavailable"></label>
             <label><span data-i18n="scheduleRepeat">Frequency</span><select id="schedule-repeat">

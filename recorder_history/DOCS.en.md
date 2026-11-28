@@ -95,7 +95,7 @@ The app checks space again just before submitting. Recorder executes the job in 
 
 ## Schedules and direct cleanup
 
-In **Schedules**, choose a single entity and either simplify with a delta or purge its history with a retention period. For simplification, the period excludes recent days. Schedules can run once, daily, weekly or monthly and retain their selected time zone. They skip months without the selected day and nonexistent local times during clock changes.
+In **Schedules**, choose a single entity and either simplify with a delta or purge its history with a retention period. For simplification, the period excludes recent days. Use **Deduplicate all history** to skip that limit on subsequent runs or **Deduplicate all history now** to skip it once without changing the schedule. Both use the configured delta and optional extra state. These options are available only for simplification. Schedules can run once, daily, weekly or monthly and retain their selected time zone. They skip months without the selected day and nonexistent local times during clock changes.
 
 **Run now** starts a cleanup even when its schedule is paused. **Pause** stops future automatic runs. **Cancel operation** stops work controlled by the add-on. Purges already queued with Recorder continue in the background. A due schedule runs once after the add-on becomes available again. Operation history displays the schedule name.
 

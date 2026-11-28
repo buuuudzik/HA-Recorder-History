@@ -47,13 +47,18 @@ class Server(ThreadingHTTPServer):
         self.schedule_thread = threading.Thread(target=self.run_schedules, daemon=True)
         self.schedule_thread.start()
 
-    def launch_schedule(self, schedule, scheduled=False):
+    def launch_schedule(self, schedule, scheduled=False, all_history=False):
         payload = {**schedule["scope"], "direct": True, "schedule_name": schedule["name"],
                    "schedule_id": schedule["id"]}
         days = payload.get("keep_days", 0)
+        use_all = payload.pop("all_history", False) or all_history
+        if use_all and payload["operation"] != "simplify":
+            raise RequestError("scheduleAllSimplifyOnly")
         if payload["operation"] == "simplify":
-            if days:
+            if days and not use_all:
                 payload["end"] = time.time() - days * 86400
+            else:
+                payload["all_history"] = True
             del payload["keep_days"]
         advancement = (schedule["id"], next_run(schedule["rule"], time.time())) if scheduled else None
         return self.submit(payload, advancement)
@@ -83,8 +88,8 @@ class Server(ThreadingHTTPServer):
                     raise RequestError("cleanupForbidden")
                 return {"schedule": self.schedules.save(payload)}
             schedule = self.schedules.get(payload.get("id"))
-            if action == "run":
-                return {"job": self.launch_schedule(schedule)}
+            if action in ("run", "run_all"):
+                return {"job": self.launch_schedule(schedule, all_history=action == "run_all")}
             if action in ("pause", "resume"):
                 if action == "resume" and not self.cleanup:
                     raise RequestError("cleanupForbidden")
@@ -383,6 +388,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 payload.pop("schedule_name", None)
                 payload.pop("schedule_id", None)
+                payload.pop("all_history", None)
                 response = {"job": self.server.submit(payload)}
         except RequestError as error:
             self.send_json(409, {"error": str(error)})

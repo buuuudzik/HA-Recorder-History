@@ -101,7 +101,7 @@ Opcja `mariadb_analysis_timeout` określa czas oczekiwania na dane z MariaDB pod
 
 ## Harmonogramy i czyszczenie bez podglądu
 
-W zakładce **Harmonogramy** wybierz jedną encję i ustaw uproszczenie z deltą lub usunięcie historii z okresem zachowania. Przy uproszczeniu okres zachowania wyznacza, ile ostatnich dni pominąć. Możesz wybrać termin jednorazowy, codzienny, tygodniowy albo miesięczny. Harmonogram używa strefy zapisanej przy jego utworzeniu. Pomija miesiące bez wybranego dnia i godziny nieistniejące przy zmianie czasu.
+W zakładce **Harmonogramy** wybierz jedną encję i ustaw uproszczenie z deltą lub usunięcie historii z okresem zachowania. Przy uproszczeniu okres zachowania wyznacza, ile ostatnich dni pominąć. **Deduplikuj całą historię** pomija ten limit w kolejnych wykonaniach. **Deduplikuj teraz całą historię** może pominąć go jednorazowo, bez zmiany harmonogramu. Obie opcje stosują deltę i ewentualny dodatkowy stan do usunięcia. Są dostępne wyłącznie przy upraszczaniu. Możesz wybrać termin jednorazowy, codzienny, tygodniowy albo miesięczny. Harmonogram używa strefy zapisanej przy jego utworzeniu. Pomija miesiące bez wybranego dnia i godziny nieistniejące przy zmianie czasu.
 
 **Uruchom teraz** wykonuje zadanie od razu, także gdy harmonogram jest wstrzymany. **Wstrzymaj** wyłącza przyszłe uruchomienia. **Przerwij operację** zatrzymuje trwające zadanie, dopóki zarządza nim dodatek. Zadania usuwania całej historii, które przyjął już Recorder, nadal wykonują się w tle. Gdy dodatek jest wyłączony lub zajęty, zaległy termin uruchamia się raz po odzyskaniu dostępności. Historię wykonania znajdziesz pod nazwą harmonogramu.
 

@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from server import Server
 from schedules import next_run
-from database import SQLite
+from database import RequestError, SQLite
 from jobs import JobCancelled
 from test_recorder import seed
 
@@ -39,7 +39,9 @@ class ScheduleTest(unittest.TestCase):
                 seed(database.execute)
             with patch("server.ThreadingHTTPServer.server_bind"), patch("server.ThreadingHTTPServer.server_activate"), \
                     Server(("127.0.0.1", 0), SQLite(path), True, root / "app.sqlite3", "127.0.0.1") as server:
-                scope = {"operation": "simplify", "entities": "sensor.test", "keep_days": 0,
+                with server.backend.transaction(write=True) as db:
+                    db.execute("UPDATE states SET last_updated_ts = last_updated_ts + ?", (time.time() - 120,))
+                scope = {"operation": "simplify", "entities": "sensor.test", "keep_days": 1,
                          "delta": "0.1", "extra_state": "unavailable"}
                 job = server.submit({**scope, "sample_size": 4})
                 preview = server.jobs[job][1].result(timeout=5)
@@ -56,7 +58,13 @@ class ScheduleTest(unittest.TestCase):
                 server.schedule_action({"action": "resume", "id": identifier})
                 self.assertTrue(server.schedules.get(identifier)["enabled"])
                 job = server.schedule_action({"action": "run", "id": identifier})["job"]
+                self.assertEqual(server.jobs[job][1].result(timeout=5)["deleted"], 0)
+                self.assertIn("end", server.history.get(job)["scope"])
+                job = server.schedule_action({"action": "run_all", "id": identifier})["job"]
                 self.assertEqual(server.jobs[job][1].result(timeout=5)["deleted"], 3)
+                self.assertNotIn("end", server.history.get(job)["scope"])
+                self.assertTrue(server.history.get(job)["scope"]["all_history"])
+                self.assertEqual(server.schedules.get(identifier)["scope"]["keep_days"], 1)
                 self.assertEqual(server.history.get(job)["scope"]["schedule_name"], "Temperature")
                 with server.history.connect() as db:
                     db.execute("UPDATE cleanup_schedules SET due = ? WHERE id = ?", (time.time() - 1, identifier))
@@ -90,5 +98,21 @@ class ScheduleTest(unittest.TestCase):
                     self.assertEqual(server.jobs[job][1].result(timeout=5)["queued"], True)
                     purge.assert_called_once_with("sensor.test", 10)
 
+                rule = schedule["rule"]
+                server.schedule_action({"action": "save", "id": identifier, "name": "Temperature",
+                                        "scope": {**scope, "all_history": True}, "rule": rule})
+                job = server.schedule_action({"action": "run", "id": identifier})["job"]
+                server.jobs[job][1].result(timeout=5)
+                self.assertTrue(server.history.get(job)["scope"]["all_history"])
+
+                purge_scope = {"operation": "purge", "entities": "sensor.test", "keep_days": 1}
+                purge_schedule = server.schedule_action({"action": "save", "name": "Purge",
+                    "scope": purge_scope, "rule": rule})["schedule"]
+                with self.assertRaisesRegex(RequestError, "scheduleAllSimplifyOnly"):
+                    server.schedule_action({"action": "run_all", "id": purge_schedule["id"]})
+                with self.assertRaisesRegex(RequestError, "scheduleAllSimplifyOnly"):
+                    server.schedule_action({"action": "save", "name": "Invalid",
+                        "scope": {**purge_scope, "all_history": True}, "rule": rule})
+                server.schedule_action({"action": "delete", "id": purge_schedule["id"]})
                 server.schedule_action({"action": "delete", "id": identifier})
                 self.assertEqual(server.schedules.list(), [])
