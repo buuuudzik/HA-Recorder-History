@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.16
+
+- Start entity suggestions after three characters and close the list and release focus after choosing an entity.
+
 ## 0.9.15
 
 - Keep long entity names from crowding out counts, sizes and timestamps in the database summary.

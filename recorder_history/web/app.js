@@ -429,12 +429,14 @@ function enableEntitySearch(field, multiple = false) {
   function select(item) {
     const { start, end } = entityInputRange(field, multiple);
     field.setRangeText(item.id, start, end, "end");
+    field.blur();
     field.dispatchEvent(new Event("input", { bubbles: true }));
     close();
   }
   function update() {
     const { query } = entityInputRange(field, multiple);
-    matches = query && !/[*?]/.test(query) ? entitySuggestions(query) : [];
+    matches = document.activeElement === field && query.length >= 3 && !/[*?]/.test(query)
+      ? entitySuggestions(query) : [];
     close();
     list.replaceChildren();
     for (const [index, item] of matches.entries()) {
@@ -459,7 +461,7 @@ function enableEntitySearch(field, multiple = false) {
   field.addEventListener("compositionend", update);
   field.addEventListener("blur", close);
   field.addEventListener("keyup", (event) => {
-    if (multiple && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) update();
+    if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) update();
   });
   field.addEventListener("keydown", (event) => {
     if (event.isComposing || list.hidden) return;
