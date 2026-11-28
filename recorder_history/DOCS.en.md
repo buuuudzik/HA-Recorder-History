@@ -92,3 +92,11 @@ The **Maintenance** tab submits the built-in `recorder.purge` action with `repac
 Each checked volume needs at least twice the estimated database size plus 512 MiB of free space. For SQLite the app checks the database volume directly. For MariaDB, configure `repack_data_free_sensor` and `repack_temp_free_sensor` with sensors that report free space on the actual MariaDB data and temporary volumes. Use bytes or a supported byte-based unit, such as GB or GiB. If both directories share one volume, the two settings can use the same sensor. If MariaDB uses multiple temporary volumes, use a sensor reporting the smallest available space. Unavailable readings, readings older than five minutes, or insufficient free space block repack.
 
 The app checks space again just before submitting. Recorder executes the job in the background. Free space can change before the rebuild starts. [Disk space requirements](https://www.home-assistant.io/integrations/recorder/#disk-space-requirements) · [Recorder action](https://www.home-assistant.io/actions/recorder.purge/)
+
+## Schedules and direct cleanup
+
+In **Schedules**, choose a single entity and either simplify with a delta or purge its history with a retention period. For simplification, the period excludes recent days. Schedules can run once, daily, weekly or monthly and retain their selected time zone. They skip months without the selected day and nonexistent local times during clock changes.
+
+**Run now** starts a cleanup even when its schedule is paused. **Pause** stops future automatic runs. **Cancel operation** stops work controlled by the add-on. Purges already queued with Recorder continue in the background. A due schedule runs once after the add-on becomes available again. Operation history displays the schedule name.
+
+Set the sample to 1–1,000 entries. The chart is available for a single entity with at least two numeric values in the sample. Simplification can additionally remove an exact state, with up to 30 non-numeric states listed in the preview. **Clean up now** selects and removes candidates immediately after confirmation.

@@ -317,3 +317,17 @@ dialog::backdrop { background: #06171999; }
 
 .sample-decision { white-space: nowrap; }
 .sample-candidate { font-weight: 700; color: var(--danger); }
+
+.schedule-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .65rem; }
+#schedule-form { margin-bottom: 1rem; }
+#schedule-status { overflow-wrap: anywhere; }
+#sample-chart { display: block; width: 100%; max-width: 850px; height: auto; margin-block: .65rem; }
+@media (max-width: 630px) {
+  #schedule-table table, #schedule-table tbody { display: block; }
+  #schedule-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #schedule-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .45rem; border-bottom: 1px solid var(--line); }
+  #schedule-table td { border: 0; padding: .25rem; }
+  #schedule-table td:nth-child(n+4) { grid-column: 1 / -1; }
+  #schedule-table td:nth-child(5)::before { content: attr(data-label); margin-inline-end: .4rem; color: var(--muted); }
+  #schedule-table .history-actions { flex-wrap: wrap; }
+}

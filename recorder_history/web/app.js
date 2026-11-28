@@ -117,6 +117,7 @@ function applyLanguage(selected) {
   renderInventory();
   renderSummary();
   renderRepack();
+  renderSchedules();
   $("time-info").textContent = t("timeHint", { timezone });
   showOperation();
   renderCurrentResult();
@@ -153,6 +154,10 @@ function showOperation() {
   $("delta-settings").hidden = operation !== "simplify";
   $("state-settings").hidden = operation !== "remove";
   $("purge-settings").hidden = operation !== "purge";
+  $("sample-settings").hidden = !["simplify", "remove"].includes(operation);
+  $("sample-size").required = !$("sample-settings").hidden;
+  $("sample-size").disabled = busy || $("sample-settings").hidden;
+  $("direct-cleanup").hidden = operation === "report" || !cleanupAllowed;
   $("keep-days").required = operation === "purge";
   $("date-settings").hidden = operation === "purge";
   $("time-info").hidden = operation === "purge";
@@ -178,6 +183,8 @@ function readForm() {
     end: dateValue("end"),
     delta: $("delta").value.trim().replace(",", "."),
     state: $("state").value,
+    extra_state: $("extra-state").value,
+    sample_size: $("sample-size").valueAsNumber,
   };
 }
 
@@ -381,12 +388,80 @@ function renderSampleTable(id, sample, operation) {
     sample.map((row) => {
       // Older saved previews include only rows selected for deletion.
       const candidate = row.candidate ?? true;
-      const label = candidate ? (operation === "simplify" ? "sampleDuplicate" : "toDelete") : "sampleKeep";
+      const label = candidate ? (operation === "simplify" && row.reason !== "state" ? "sampleDuplicate" : "toDelete") : "sampleKeep";
       const decision = textElement("span", t(label));
       decision.className = candidate ? "sample-decision sample-candidate" : "sample-decision";
       return [entityCell(row.entity), row.state,
         row.ts === null ? "—" : new Date(row.ts * 1000).toLocaleString(language), decision];
     }));
+}
+
+let chartRows = [];
+let chartResult;
+
+function chartSample() {
+  const canvas = $("sample-chart");
+  const context = canvas.getContext("2d");
+  const theme = getComputedStyle(document.documentElement);
+  const values = chartRows.map((point) => point.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const left = 106, right = canvas.width - 20, top = 20, bottom = canvas.height - 30;
+  const x = (row) => left + (right - left) * (row.index / Math.max(1, chartRows.at(-1).index));
+  const scale = Math.max(Math.abs(min), Math.abs(max), Number.MIN_VALUE);
+  const spread = max / scale - min / scale;
+  const y = (row) => spread ? bottom - (bottom - top) * ((row.value / scale - min / scale) / spread)
+    : (bottom + top) / 2;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.font = "14px system-ui";
+  context.strokeStyle = theme.getPropertyValue("--line");
+  context.strokeRect(left, top, right - left, bottom - top);
+  context.fillStyle = theme.getPropertyValue("--ink");
+  const format = new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 4 });
+  context.fillText(format.format(max), 6, top + 12);
+  if (min !== max) context.fillText(format.format(min), 6, bottom);
+  context.fillText(t("sampleOrder"), left, bottom + 22);
+  for (const point of chartRows) {
+    context.fillStyle = theme.getPropertyValue(point.candidate ? "--danger" : "--accent-ink");
+    context.beginPath();
+    context.arc(x(point), y(point), 3.5, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
+$("sample-chart-toggle").addEventListener("click", () => {
+  const canvas = $("sample-chart");
+  canvas.hidden = !canvas.hidden;
+  $("sample-chart-toggle").setAttribute("aria-expanded", String(!canvas.hidden));
+  $("sample-chart-legend").hidden = canvas.hidden;
+  if (!canvas.hidden) chartSample();
+});
+
+function sampleExtras(result, sample, showSuggestions) {
+  const unusual = Object.entries(result.unusual_states ?? {});
+  $("unusual-states").hidden = !unusual.length;
+  $("unusual-states").textContent = unusual.length ? t("unusualStates", {
+    states: unusual.map(([state, count]) => `${state} (${num.format(count)})`).join(", "),
+  }) : "";
+  if (showSuggestions && result.unusual_states) {
+    $("unusual-state-options").replaceChildren(...unusual.map(([state]) => new Option(state, state)));
+  }
+  chartRows = new Set(sample.map((row) => row.entity)).size === 1 ? sample.flatMap((row, index) => {
+    const value = row.state != null && /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(row.state)
+      ? Number(row.state) : NaN;
+    return Number.isFinite(value) ? [{ value, index, candidate: row.candidate ?? true }] : [];
+  }) : [];
+  const toggle = $("sample-chart-toggle");
+  const canvas = $("sample-chart");
+  toggle.hidden = chartRows.length < 2;
+  if (toggle.hidden || chartResult !== result) {
+    canvas.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+  }
+  chartResult = result;
+  canvas.setAttribute("aria-label", t("sampleChartLegend"));
+  $("sample-chart-legend").hidden = canvas.hidden;
+  if (!canvas.hidden) chartSample();
 }
 
 function render({ payload, result, cleanup, archived = false }) {
@@ -397,6 +472,7 @@ function render({ payload, result, cleanup, archived = false }) {
     ? t("reportNote")
     : t(payload.operation === "purge" ? "purgePreviewNote" : "previewNote");
   const sample = result.sample ?? [];
+  sampleExtras(result, sample, !archived);
   $("sample").hidden = isReport || !sample.length;
   $("sample-title").hidden = $("sample").hidden;
   if ($("sample").hidden) $("sample").replaceChildren();
@@ -429,7 +505,9 @@ function render({ payload, result, cleanup, archived = false }) {
 function setBusy(value) {
   busy = value;
   for (const field of form.elements) field.disabled = value;
+  if (!value) showOperation();
   $("delete").disabled = value;
+  $("direct-cleanup").disabled = value;
   $("repeat-purge").disabled = value;
   $("expand-entities").disabled = value || !/[*?]/.test($("entities").value);
   updateInventoryControls();
@@ -453,7 +531,7 @@ function invalidate() {
   setStatus();
 }
 
-const tabs = ["analysis", "summary", "inventory", "history", "repack"];
+const tabs = ["analysis", "summary", "inventory", "history", "schedules", "repack"];
 
 function activateTab(tab, focus = false) {
   currentTab = tab;
@@ -472,6 +550,8 @@ function activateTab(tab, focus = false) {
   renderCurrentResult();
   if (tab === "repack") checkRepack();
   if (tab === "summary") refreshSummary();
+  if (tab === "history") refreshHistory();
+  if (tab === "schedules") loadSchedules();
   if (focus) $(`tab-${tab}`).focus();
 }
 
@@ -541,6 +621,43 @@ $("delete").addEventListener("click", () => {
   $("confirm").showModal();
 });
 
+let cleanupAllowed = false;
+config.then(({ cleanup }) => {
+  cleanupAllowed = Boolean(cleanup);
+  showOperation();
+  renderSchedules();
+});
+
+$("direct-cleanup").addEventListener("click", async () => {
+  if (busy || !form.reportValidity()) return;
+  let payload = readForm();
+  if (!payload.entities.trim()) {
+    setStatus("entitiesRequired");
+    return;
+  }
+  if (!window.confirm(t("directConfirm"))) return;
+  invalidate();
+  setBusy(true);
+  try {
+    if (/[*?]/.test(payload.entities)) {
+      const { list, count } = await resolveEntities(payload.entities);
+      if (payload.operation === "purge" && count !== 1) throw new Error("purgeOneEntity");
+      payload = { ...payload, entities: list };
+    }
+    setStatus("directRunning");
+    const result = await run({ ...payload, direct: true });
+    if (result.queued) setStatus("purgeQueued");
+    else if (result.cleanup_error) setStatus("cleanupPartial", cleanupOutcome(result));
+    else setStatus("deleted", { count: result.deleted });
+  } catch (error) {
+    showError(error);
+  } finally {
+    setBusy(false);
+    refreshHistory();
+    refreshActive();
+  }
+});
+
 let pendingCleanup;
 
 $("confirm").addEventListener("close", async () => {
@@ -608,8 +725,10 @@ let changingPause = false;
 function operationLabel(entry) {
   if (entry.operation === "repack") return t("repackTitle");
   if (entry.operation === "inventory" && entry.scope?.mode) return t(inventoryModeKeys[entry.scope.mode]);
-  return entry.applying ? t("applyOperation", { operation: t(operationKeys[entry.operation]) })
-    : t(operationKeys[entry.operation]);
+  const operation = t(operationKeys[entry.operation]);
+  const label = entry.applying ? t("applyOperation", { operation }) : operation;
+  const schedule = entry.schedule_name ?? entry.scope?.schedule_name;
+  return schedule ? `${label} · ${schedule}` : label;
 }
 
 function localDate(timestamp) {
@@ -687,7 +806,10 @@ async function refreshActive() {
   try {
     const previous = active;
     ({ active } = await jsonResponse(await fetch("./api/active")));
-    if (previous?.id !== active?.id) refreshHistory();
+    if (previous?.id !== active?.id) {
+      refreshHistory();
+      if (currentTab === "schedules") loadSchedules();
+    }
     if ((previous?.operation === "inventory" || active?.operation === "inventory")
         && (previous?.id !== active?.id || previous?.progress?.done !== active?.progress?.done)) {
       refreshInventory();
@@ -1401,6 +1523,140 @@ $("repack-form").addEventListener("submit", async (event) => {
   }
 });
 
+let schedules = [];
+let editingSchedule;
+let scheduleBusy = false;
+let scheduleStatus;
+let scheduleRequest = 0;
+const scheduleForm = $("schedule-form");
+
+function renderSchedules() {
+  const weekday = $("schedule-weekday");
+  const selected = weekday.value;
+  const format = new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" });
+  weekday.replaceChildren(...Array.from({ length: 7 }, (_, index) =>
+    new Option(format.format(new Date(Date.UTC(2024, 0, 1 + index))), index)));
+  weekday.value = selected || "0";
+  $("schedule-zone").textContent = t("scheduleZone", { timezone: editingSchedule?.rule.timezone ?? timezone });
+  $("schedule-status").textContent = scheduleStatus ? t(scheduleStatus.key, scheduleStatus.values)
+    : cleanupAllowed ? "" : t("cleanupDisabled");
+  for (const field of scheduleForm.elements) field.disabled = !cleanupAllowed || scheduleBusy;
+  const simplify = $("schedule-operation").value === "simplify";
+  for (const field of ["delta", "state"]) $(`schedule-${field}-field`).hidden = !simplify;
+  const repeat = $("schedule-repeat").value;
+  for (const [field, mode] of [["date", "once"], ["weekday", "weekly"], ["monthday", "monthly"]]) {
+    $(`schedule-${field}-field`).hidden = repeat !== mode;
+    $(`schedule-${field}`).required = repeat === mode;
+    $(`schedule-${field}`).disabled = !cleanupAllowed || scheduleBusy || repeat !== mode;
+  }
+  $("schedule-reset").hidden = !editingSchedule;
+  if (!schedules.length) {
+    $("schedule-table").replaceChildren();
+    return;
+  }
+  const recurrenceKeys = { once: "scheduleOnce", daily: "scheduleDaily", weekly: "scheduleWeekly", monthly: "scheduleMonthly" };
+  table("schedule-table", ["scheduleName", "entity", "operation", "scheduleRepeat", "scheduleNext", "historyActions"].map((key) => t(key)),
+    schedules.map((item) => {
+      const actions = document.createElement("div");
+      actions.className = "history-actions";
+      const add = (label, callback, disabled = false) => {
+        const button = textElement("button", t(label));
+        button.type = "button";
+        button.disabled = disabled || scheduleBusy;
+        button.addEventListener("click", callback);
+        actions.append(button);
+      };
+      add("scheduleEdit", () => editSchedule(item), !cleanupAllowed);
+      add("scheduleRun", () => {
+        if (window.confirm(t("directConfirm"))) scheduleAction({ action: "run", id: item.id });
+      }, !cleanupAllowed);
+      add(item.enabled ? "schedulePause" : "scheduleResume", () =>
+        scheduleAction({ action: item.enabled ? "pause" : "resume", id: item.id }), !item.enabled && !cleanupAllowed);
+      if (active?.schedule_id === item.id && active.cancellable) {
+        add("cancelJob", () => scheduleAction({ action: "cancel", id: item.id }));
+      }
+      add("scheduleDelete", () => {
+        if (window.confirm(t("scheduleDeleteConfirm"))) scheduleAction({ action: "delete", id: item.id });
+      });
+      const rule = item.rule;
+      const day = rule.repeat === "weekly" ? weekday.options[rule.weekday].textContent
+        : rule.repeat === "monthly" ? num.format(rule.monthday) : (rule.date ?? "");
+      return [item.name, entityCell(item.scope.entities), t(operationKeys[item.scope.operation]),
+        [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · "),
+        item.enabled && item.due ? localDate(item.due) : t("scheduleInactive"), actions];
+    }));
+}
+
+function editSchedule(item) {
+  editingSchedule = item;
+  scheduleForm.reset();
+  if (item) {
+    const { scope, rule } = item;
+    for (const [name, value] of Object.entries({ name: item.name, entity: scope.entities, operation: scope.operation,
+      days: scope.keep_days, delta: scope.delta ?? "0", state: scope.extra_state ?? "", repeat: rule.repeat,
+      date: rule.date ?? "", weekday: rule.weekday ?? "0", monthday: rule.monthday ?? 1, time: rule.time })) {
+      $(`schedule-${name}`).value = value;
+    }
+  }
+  renderSchedules();
+  $("schedule-name").focus();
+}
+
+async function loadSchedules() {
+  const request = ++scheduleRequest;
+  try {
+    const result = await jsonResponse(await fetch("./api/schedules"));
+    if (request !== scheduleRequest) return;
+    schedules = result.schedules;
+  } catch (error) {
+    if (request !== scheduleRequest) return;
+    scheduleStatus = { key: error.message, values: { detail: error.cause } };
+  }
+  renderSchedules();
+}
+
+async function scheduleAction(payload) {
+  scheduleBusy = true;
+  scheduleStatus = undefined;
+  renderSchedules();
+  try {
+    const response = await postJson("./api/schedules", payload);
+    if (payload.action === "save" || (payload.action === "delete" && editingSchedule?.id === payload.id)) editSchedule();
+    if (payload.action === "run") {
+      scheduleStatus = { key: "scheduleStarted" };
+      waitForJob(response.job).catch(() => {}).finally(() => {
+        refreshHistory();
+        refreshActive();
+        loadSchedules();
+      });
+    }
+    await loadSchedules();
+    refreshActive();
+  } catch (error) {
+    scheduleStatus = { key: error.message, values: { detail: error.cause } };
+  } finally {
+    scheduleBusy = false;
+    renderSchedules();
+  }
+}
+
+$("schedule-operation").addEventListener("change", renderSchedules);
+$("schedule-repeat").addEventListener("change", renderSchedules);
+$("schedule-reset").addEventListener("click", () => editSchedule());
+scheduleForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!window.confirm(t("scheduleSaveConfirm"))) return;
+  scheduleAction({
+    action: "save", id: editingSchedule?.id, name: $("schedule-name").value,
+    scope: { entities: $("schedule-entity").value, operation: $("schedule-operation").value,
+      keep_days: $("schedule-days").valueAsNumber, delta: $("schedule-delta").value.trim().replace(",", "."),
+      extra_state: $("schedule-state").value },
+    rule: { timezone: editingSchedule?.rule.timezone ?? timezone, repeat: $("schedule-repeat").value,
+      date: $("schedule-date").value, weekday: Number($("schedule-weekday").value),
+      monthday: $("schedule-monthday").valueAsNumber, time: $("schedule-time").value },
+  });
+});
+
 for (const button of document.querySelectorAll("[data-icon]")) setButtonIcon(button, button.dataset.icon);
 applyLanguage(savedLanguage());
 try {
@@ -1415,3 +1671,4 @@ updateEntityHistory();
 if (!enteredEntity) refreshHistory();
 refreshActive();
 setInterval(refreshActive, 2000);
+setInterval(() => { if (currentTab === "schedules" && !scheduleBusy) loadSchedules(); }, 10_000);

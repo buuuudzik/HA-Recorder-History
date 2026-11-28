@@ -17,6 +17,7 @@ from inventory import Inventory
 from jobs import History, JobCancelled, JobControl
 from maintenance import Repack, database_size
 from recorder import CleanupPreviews, ENTITY_ID, OPERATIONS, expand_entities, run
+from schedules import Schedules, next_run
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -29,6 +30,7 @@ INGRESS_IP = "172.30.32.2"
 class Server(ThreadingHTTPServer):
     def __init__(self, address, backend, cleanup, history_path, ingress_ip=INGRESS_IP, options=None):
         self.history = History(history_path)
+        self.schedules = Schedules(self.history)
         self.inventory = Inventory(self.history, backend)
         self.repack = Repack(backend, cleanup, options or {})
         super().__init__(address, Handler)
@@ -41,25 +43,84 @@ class Server(ThreadingHTTPServer):
         self.lock = threading.RLock()
         self.active_job = None
         self.jobs = {}
+        self.schedule_stop = threading.Event()
+        self.schedule_thread = threading.Thread(target=self.run_schedules, daemon=True)
+        self.schedule_thread.start()
+
+    def launch_schedule(self, schedule, scheduled=False):
+        payload = {**schedule["scope"], "direct": True, "schedule_name": schedule["name"],
+                   "schedule_id": schedule["id"]}
+        days = payload.get("keep_days", 0)
+        if payload["operation"] == "simplify":
+            if days:
+                payload["end"] = time.time() - days * 86400
+            del payload["keep_days"]
+        advancement = (schedule["id"], next_run(schedule["rule"], time.time())) if scheduled else None
+        return self.submit(payload, advancement)
+
+    def dispatch_schedule(self):
+        if not self.cleanup:
+            return None
+        with self.lock:
+            if self.get_active() is None:
+                schedule = self.schedules.due(time.time())
+                if schedule:
+                    return self.launch_schedule(schedule, scheduled=True)
+        return None
+
+    def run_schedules(self):
+        while not self.schedule_stop.wait(5):
+            try:
+                self.dispatch_schedule()
+            except (RequestError, sqlite3.Error):
+                logging.exception("Could not start a scheduled cleanup")
+
+    def schedule_action(self, payload):
+        action = payload.get("action")
+        with self.lock:
+            if action == "save":
+                if not self.cleanup:
+                    raise RequestError("cleanupForbidden")
+                return {"schedule": self.schedules.save(payload)}
+            schedule = self.schedules.get(payload.get("id"))
+            if action == "run":
+                return {"job": self.launch_schedule(schedule)}
+            if action in ("pause", "resume"):
+                if action == "resume" and not self.cleanup:
+                    raise RequestError("cleanupForbidden")
+                self.schedules.enable(schedule, action == "resume")
+            elif action == "delete":
+                self.schedules.delete(schedule)
+            elif action == "cancel":
+                job = self.get_active()
+                if not job or job.schedule_id != schedule["id"] or not job.cancel():
+                    raise RequestError("scheduleNoActive")
+            else:
+                raise RequestError("invalidSchedule")
+            return {}
 
     def verify_request(self, request, client_address):
         return client_address[0] == self.ingress_ip
 
-    def submit(self, payload):
+    def submit(self, payload, advancement=None):
         operation = payload.get("operation")
         if operation not in (*OPERATIONS, "inventory", "repack"):
             raise RequestError("invalidOperation")
+        if payload.get("direct") is True and (not self.cleanup or operation not in ("simplify", "remove", "purge")):
+            raise RequestError("cleanupForbidden")
         with self.lock:
             now = time.monotonic()
             self.jobs = {key: entry for key, entry in self.jobs.items()
                          if not entry[1].done() or now - entry[0] < 3600}
             if self.active_job and not self.active_job[1].done():
                 raise RequestError("jobBusy")
-            job = JobControl(secrets.token_urlsafe(24), operation, "token" in payload or operation == "repack",
+            job = JobControl(secrets.token_urlsafe(24), operation, "token" in payload or payload.get("direct") is True or operation == "repack",
                              self.backend.name,
                              pausable=operation == "inventory" and payload.get("mode") in ("all", "missing", "filtered"),
                              scannable=operation == "inventory" and payload.get("mode") in ("all", "missing", "single", "filtered"))
-            self.history.start(job, payload)
+            job.schedule_id = payload.get("schedule_id")
+            job.schedule_name = payload.get("schedule_name")
+            self.history.start(job, payload, advancement)
             if len(self.jobs) >= 32:
                 del self.jobs[next(iter(self.jobs))]
             future = self.worker.submit(self.execute_job, job, payload)
@@ -136,6 +197,8 @@ class Server(ThreadingHTTPServer):
 
     def server_close(self):
         if hasattr(self, "worker"):
+            self.schedule_stop.set()
+            self.schedule_thread.join()
             job = self.get_active()
             if job:
                 job.cancel()
@@ -166,6 +229,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_content(200, mime, (WEB / filename).read_bytes())
         elif path == "/api/config":
             self.send_json(200, {"cleanup": self.server.cleanup})
+        elif path == "/api/schedules":
+            self.send_json(200, {"schedules": self.server.schedules.list()})
         elif path == "/api/entity-names":
             self.send_json(200, {"names": get_entity_names()})
         elif path == "/api/repack":
@@ -277,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("cancel", "pause", "resume"):
             self.control_job(job_id, action)
             return
-        if self.path not in ("/api/jobs", "/api/entities/expand", "/api/inventory/refresh", "/api/inventory/mark"):
+        if self.path not in ("/api/jobs", "/api/entities/expand", "/api/inventory/refresh", "/api/inventory/mark", "/api/schedules"):
             self.send_json(404, {"error": "notFound"})
             return
         if (self.headers.get("X-Recorder-Request") != "1"
@@ -307,13 +372,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"entities": entities})
             return
         try:
-            if self.path == "/api/inventory/refresh":
+            if self.path == "/api/schedules":
+                response = self.server.schedule_action(payload)
+            elif self.path == "/api/inventory/refresh":
                 response = self.server.refresh_entity(payload.get("entity"), payload.get("baseline", False))
             elif self.path == "/api/inventory/mark":
                 self.server.inventory.set_mark(payload.get("entity"), payload.get("mark"))
                 self.send_json(200, {"mark": payload["mark"]})
                 return
             else:
+                payload.pop("schedule_name", None)
+                payload.pop("schedule_id", None)
                 response = {"job": self.server.submit(payload)}
         except RequestError as error:
             self.send_json(409, {"error": str(error)})

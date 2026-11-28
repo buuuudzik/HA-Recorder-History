@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.9.0
+
+- Add persistent cleanup schedules with calendar recurrence, manual runs, cancellation and history.
+- Add direct cleanup, configurable samples, numeric sample charts and optional removal of an exact state during simplification.
+
 ## 0.8.11
 
 - Display cleanup progress immediately using the approved preview count and show the percentage of confirmed deletions.

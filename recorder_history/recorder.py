@@ -29,6 +29,7 @@ STATE_BYTES = """32 + COALESCE(length(CAST(s.state AS {byte_cast})), 0)
 ATTR_BYTES = "COALESCE(length(CAST(a.shared_attrs AS {byte_cast})), 0)"
 OPERATIONS = ("report", "simplify", "remove", "purge")
 ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
+NUMERIC_STATE = re.compile(r"[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?")
 ENTITY_PATTERN = re.compile(r"[a-z0-9_.*?]+")
 MAX_ENTITIES = 500
 PREVIEW_LIMIT = 100
@@ -249,25 +250,34 @@ def row_fingerprint(entity, row):
     return hashlib.sha256(scan_row_data(entity, row)).hexdigest()
 
 
-def scan(db, operation, data, conditions, params, entities, backend, candidates, control):
-    delta, target = None, None
+def cleanup_options(operation, data):
+    sample_size = data.get("sample_size", PREVIEW_LIMIT)
+    if type(sample_size) is not int or not 1 <= sample_size <= 1000:
+        raise RequestError("invalidSampleSize")
+    extra_state = data.get("extra_state", "")
+    if not isinstance(extra_state, str) or len(extra_state) > 255:
+        raise RequestError("invalidState")
     if operation == "simplify":
         raw = data.get("delta")
         delta = number(raw) if isinstance(raw, str) else None
         if delta is None or delta < 0:
             raise RequestError("invalidDelta")
-    elif operation == "remove":
-        target = data.get("state")
-        if not isinstance(target, str) or not 1 <= len(target) <= 255:
-            raise RequestError("invalidState")
-    else:
-        raise RequestError("invalidOperation")
+        return delta, extra_state or None, sample_size
+    target = data.get("state")
+    if not isinstance(target, str) or not 1 <= len(target) <= 255:
+        raise RequestError("invalidState")
+    return None, target, sample_size
+
+
+def scan(db, operation, data, conditions, params, entities, backend, candidates, control):
+    delta, target, sample_size = cleanup_options(operation, data)
     if not entities:
         raise RequestError("entitiesRequired")
     state_bytes = STATE_BYTES.format(byte_cast=backend.byte_cast)
     counts = []
     sample = []
-    context = deque(maxlen=25)
+    context = deque(maxlen=min(25, sample_size - 1))
+    unusual = {}
     sample_has_candidate = False
     # Scope is explicit. A per-entity cursor keeps full-history analysis streaming.
     where = "WHERE " + " AND ".join(["m.entity_id = ?", *conditions])
@@ -302,9 +312,16 @@ def scan(db, operation, data, conditions, params, entities, backend, candidates,
                 following = next(rows, None)
                 total += 1
                 candidate = False
+                state_match = target is not None and row["state"] == target
+                if operation == "simplify" and row["state"] is not None:
+                    state = row["state"]
+                    if state in unusual:
+                        unusual[state] += 1
+                    elif len(unusual) < 30 and not NUMERIC_STATE.fullmatch(state.strip()):
+                        unusual[state] = 1
                 if row["id"] not in protected:
-                    if operation == "remove":
-                        candidate = row["state"] == target
+                    if state_match or operation == "remove":
+                        candidate = state_match
                     elif following is not None and anchor is not None:
                         candidate = equivalent(row, anchor, delta)
                 if candidate:
@@ -312,35 +329,35 @@ def scan(db, operation, data, conditions, params, entities, backend, candidates,
                     estimated += row["bytes"]
                     if candidates is not None:
                         witnesses = [(state_id, None) for state_id in protected]
-                        relevant = (row, anchor, following) if operation == "simplify" else (row,)
+                        relevant = (row, anchor, following) if operation == "simplify" and not state_match else (row,)
                         witnesses.extend((item["id"], row_fingerprint(entity, item)) for item in relevant)
                         candidates.write(json.dumps([row["id"], witnesses], separators=(",", ":")).encode() + b"\n")
                 else:
                     anchor = row
                 if candidate and not sample_has_candidate:
-                    if len(sample) == PREVIEW_LIMIT:
+                    if len(sample) == sample_size:
                         sample = list(context)
                     sample_has_candidate = True
-                if len(sample) < PREVIEW_LIMIT or not sample_has_candidate:
+                if len(sample) < sample_size or not sample_has_candidate:
                     entry = {"entity": entity, "state": row["state"], "ts": row["ts"],
-                             "candidate": candidate}
-                    if len(sample) < PREVIEW_LIMIT:
+                             "candidate": candidate, "reason": "state" if state_match and candidate else "duplicate"}
+                    if len(sample) < sample_size:
                         sample.append(entry)
                     if not sample_has_candidate:
                         context.append(entry)
                 if control:
                     publish_sample = (operation == "simplify" and sample_has_candidate
-                                      and len(sample) >= LIVE_PREVIEW_MINIMUM)
+                                      and len(sample) >= min(LIVE_PREVIEW_MINIMUM, sample_size))
                     now = time.monotonic()
-                    sample_size = len(control.analysis_sample or ())
-                    sample_ready = publish_sample and sample_size == 0
-                    sample_complete = publish_sample and sample_size < len(sample) == PREVIEW_LIMIT
+                    published_size = len(control.analysis_sample or ())
+                    sample_ready = publish_sample and published_size == 0
+                    sample_complete = publish_sample and published_size < len(sample) == sample_size
                     if now >= next_update or sample_ready or sample_complete:
                         control.analysis_progress = {
                             "entity": entity, "entries": completed_entries + total,
                             "candidates": completed_candidates + count, "bytes": completed_bytes + estimated,
                         }
-                        if publish_sample and len(sample) != sample_size:
+                        if publish_sample and len(sample) != published_size:
                             control.analysis_sample = sample.copy()
                         next_update = now + 0.5
                 row = following
@@ -357,7 +374,7 @@ def scan(db, operation, data, conditions, params, entities, backend, candidates,
         counts.append({"entity": entity, "entries": total, "candidates": count, "bytes": estimated})
     return {"entries": completed_entries, "candidates": completed_candidates,
             "percent": 100 * completed_candidates / completed_entries if completed_entries else 0,
-            "bytes": completed_bytes, "entities": counts, "sample": sample}
+            "bytes": completed_bytes, "entities": counts, "sample": sample, "unusual_states": unusual}
 
 
 def delete_candidates(db, candidates, control, backend):
@@ -406,6 +423,8 @@ def apply_cleanup(backend, records, total, control):
     deleted = 0
     try:
         with control.phase("queryDelete") if control else nullcontext():
+            if not total and control:
+                control.finish()
             while deleted < total:
                 size = min(DELETE_TRANSACTION_SIZE, total - deleted) if backend.name == "MariaDB" else total
                 if control:
@@ -445,10 +464,10 @@ def purge_entity(backend, entity, data, secret, control):
         scope = [backend.identity(), "purge", entity, days, issued]
         return hmac.new(secret, json.dumps(scope).encode(), hashlib.sha256).hexdigest()
 
-    if "token" in data:
-        token = data["token"]
+    if "token" in data or data.get("direct") is True:
+        token = data.get("token")
         issued, _, digest = token.partition(".") if isinstance(token, str) else ("", "", "")
-        if (not re.fullmatch(r"[0-9]{1,12}", issued)
+        if "token" in data and (not re.fullmatch(r"[0-9]{1,12}", issued)
                 or not 0 <= now - int(issued) <= 900
                 or not hmac.compare_digest(digest.encode(), signature(int(issued)).encode())):
             raise RequestError("stalePreview")
@@ -480,7 +499,10 @@ def run(backend, data, secret, cleanup_enabled, control=None, previews=None):
     conditions, params, entities = parse_scope(data)
     operation = data.get("operation")
     apply = "token" in data
-    if apply and (not cleanup_enabled or operation not in ("simplify", "remove", "purge")):
+    direct = data.get("direct") is True
+    if apply and direct:
+        raise RequestError("invalidOperation")
+    if (apply or direct) and (not cleanup_enabled or operation not in ("simplify", "remove", "purge")):
         raise RequestError("cleanupForbidden")
     if operation == "purge":
         if len(entities) != 1:
@@ -494,7 +516,8 @@ def run(backend, data, secret, cleanup_enabled, control=None, previews=None):
                 return report(db, conditions, params, entities, backend.byte_cast)
     if operation not in ("simplify", "remove"):
         raise RequestError("invalidOperation")
-    scope = (backend.identity(), operation, entities, conditions, params, data.get("delta"), data.get("state"))
+    scope = (backend.identity(), operation, entities, conditions, params, data.get("delta"), data.get("state"),
+             data.get("extra_state"))
     if apply:
         if previews is None:
             raise RequestError("cleanupPreviewExpired")
@@ -503,16 +526,20 @@ def run(backend, data, secret, cleanup_enabled, control=None, previews=None):
             return apply_cleanup(backend, plan, count, control)
 
     records = None
-    if cleanup_enabled and previews is not None:
+    if cleanup_enabled and previews is not None and not direct:
         previews.close()
     try:
-        if cleanup_enabled and previews is not None:
-            records = TemporaryFile(dir=previews.directory)
-        with backend.transaction(write=False, control=control) as db:
+        if direct or (cleanup_enabled and previews is not None):
+            records = TemporaryFile(dir=previews.directory if previews else None)
+        with backend.transaction(write=False, control=control, finalize=not direct) as db:
             with control.phase("queryScan") if control else nullcontext():
                 plan = gzip.GzipFile(fileobj=records, mode="wb", compresslevel=1) if records else nullcontext()
                 with plan as writer:
                     result = scan(db, operation, data, conditions, params, entities, backend, writer, control)
+        if direct:
+            records.seek(0)
+            with gzip.GzipFile(fileobj=records, mode="rb") as plan:
+                return apply_cleanup(backend, plan, result["candidates"], control)
         if records is not None and result["candidates"]:
             result["token"] = previews.save(scope, result["candidates"], records)
             records = None

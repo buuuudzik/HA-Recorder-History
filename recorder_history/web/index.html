@@ -35,6 +35,8 @@
         tabindex="-1" data-i18n="inventoryTitle">Entity inventory</button>
       <button id="tab-history" role="tab" type="button" aria-selected="false" aria-controls="panel-history"
         tabindex="-1" data-i18n="historyTitle">Operation history</button>
+      <button id="tab-schedules" role="tab" type="button" aria-selected="false" aria-controls="panel-schedules"
+        tabindex="-1" data-i18n="schedulesTitle">Schedules</button>
       <button id="tab-repack" role="tab" type="button" aria-selected="false" aria-controls="panel-repack"
         tabindex="-1" data-i18n="repackTab">Maintenance</button>
     </div>
@@ -69,6 +71,9 @@
               <div id="delta-settings" hidden>
                 <label for="delta" data-i18n="delta">Maximum deviation (delta)</label>
                 <input id="delta" type="text" inputmode="decimal" value="0">
+                <label for="extra-state" data-i18n="extraState">Also delete this state</label>
+                <input id="extra-state" maxlength="255" list="unusual-state-options" placeholder="unavailable">
+                <datalist id="unusual-state-options"></datalist>
                 <p class="hint" data-i18n="deltaHint">Enter the delta in the entity’s units. The analysis preserves attribute changes and compares each value with the last retained entry. Zero matches only equal values.</p>
               </div>
               <div id="state-settings" hidden>
@@ -81,6 +86,9 @@
                 <input id="keep-days" type="number" min="0" max="365000" step="1" value="30">
                 <p class="hint" data-i18n="purgeHint">Enter one entity. Use 0 to remove all available state history or enter the number of recent days to keep.</p>
               </div>
+              <label id="sample-settings" hidden><span data-i18n="sampleSize">Sample size</span>
+                <input id="sample-size" type="number" min="1" max="1000" value="100" step="1"></label>
+              <button id="direct-cleanup" type="button" class="danger" hidden data-i18n="directCleanup">Clean up now</button>
               <button id="submit" type="submit" data-i18n="generate">Generate report</button>
             </section>
           </form>
@@ -109,7 +117,12 @@
             <div class="metrics" id="metrics"></div>
             <p class="hint" id="result-note"></p>
             <div id="table" class="table-scroll" tabindex="0" role="region" data-aria-label="resultsTable"></div>
+            <p id="unusual-states" class="hint" hidden></p>
             <h3 id="sample-title" hidden></h3>
+            <button type="button" id="sample-chart-toggle" hidden aria-expanded="false" aria-controls="sample-chart"
+              data-i18n="sampleChart">Sample chart</button>
+            <p id="sample-chart-legend" class="hint" hidden data-i18n="sampleChartLegend"></p>
+            <canvas id="sample-chart" width="850" height="235" role="img" hidden></canvas>
             <div id="sample" hidden class="table-scroll" tabindex="0" role="region" data-aria-label="sampleTable"></div>
             <div id="cleanup" hidden>
               <p id="cleanup-note"></p>
@@ -233,6 +246,37 @@
           <p id="history-stale" class="hint" data-i18n="historyStaleNote" hidden>A later cleanup may have changed this result.</p>
           <button id="repeat-purge" type="button" data-i18n="repeatPurge" hidden>Prepare a new deletion</button>
         </div>
+      </section>
+    </div>
+    <div id="panel-schedules" class="tab-panel" role="tabpanel" aria-labelledby="tab-schedules" hidden>
+      <section aria-labelledby="schedules-heading">
+        <h2 id="schedules-heading" data-i18n="schedulesTitle">Schedules</h2>
+        <form id="schedule-form">
+          <div class="schedule-fields">
+            <label><span data-i18n="scheduleName">Schedule name</span><input id="schedule-name" required maxlength="100"></label>
+            <label><span data-i18n="entity">Entity</span><input id="schedule-entity" required placeholder="sensor.temperature"></label>
+            <label><span data-i18n="operation">Operation</span><select id="schedule-operation">
+              <option value="simplify" data-i18n="simplify">Simplify history</option>
+              <option value="purge" data-i18n="purgeEntity">Purge entity history</option>
+            </select></label>
+            <label><span data-i18n="keepDays">Days to retain</span><input id="schedule-days" type="number" min="0" max="365000" value="30" required></label>
+            <label id="schedule-delta-field"><span data-i18n="delta">Delta</span><input id="schedule-delta" inputmode="decimal" value="0"></label>
+            <label id="schedule-state-field"><span data-i18n="extraState">Also delete this state</span><input id="schedule-state" maxlength="255" placeholder="unavailable"></label>
+            <label><span data-i18n="scheduleRepeat">Frequency</span><select id="schedule-repeat">
+              <option value="once" data-i18n="scheduleOnce">Once</option><option value="daily" data-i18n="scheduleDaily">Daily</option>
+              <option value="weekly" data-i18n="scheduleWeekly">Weekly</option><option value="monthly" data-i18n="scheduleMonthly">Monthly</option>
+            </select></label>
+            <label id="schedule-date-field"><span data-i18n="scheduleDate">Date</span><input id="schedule-date" type="date"></label>
+            <label id="schedule-weekday-field" hidden><span data-i18n="scheduleWeekday">Day of week</span><select id="schedule-weekday"></select></label>
+            <label id="schedule-monthday-field" hidden><span data-i18n="scheduleMonthday">Day of month</span><input id="schedule-monthday" type="number" min="1" max="31" value="1"></label>
+            <label><span data-i18n="scheduleTime">Time</span><input id="schedule-time" type="time" value="03:00" required></label>
+          </div>
+          <p class="hint" id="schedule-zone"></p>
+          <button type="submit" data-i18n="scheduleSave">Save schedule</button>
+          <button type="button" id="schedule-reset" hidden data-i18n="scheduleNew">New schedule</button>
+        </form>
+        <p id="schedule-status" role="status"></p>
+        <div id="schedule-table" class="table-scroll" role="region" tabindex="0" data-aria-label="schedulesTitle"></div>
       </section>
     </div>
     <div id="panel-repack" class="tab-panel" role="tabpanel" aria-labelledby="tab-repack" hidden>

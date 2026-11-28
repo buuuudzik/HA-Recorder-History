@@ -36,6 +36,8 @@ class JobControl:
         self.analysis_progress = None
         self.analysis_sample = None
         self.cleanup_progress = None
+        self.schedule_id = None
+        self.schedule_name = None
         self.scannable = scannable or pausable
         self.scan_started = False
         self.pending_entities = OrderedDict()
@@ -178,6 +180,8 @@ class JobControl:
                 "analysis_progress": self.analysis_progress,
                 "analysis_sample": self.analysis_sample,
                 "cleanup_progress": self.cleanup_progress,
+                "schedule_id": self.schedule_id,
+                "schedule_name": self.schedule_name,
                 "pausable": self.pausable and self.cancellable and not self.cancelled.is_set(),
                 "pause_state": self.pause_state,
                 "progress": dict(zip(("done", "total", "entity"), progress)) if progress else None}
@@ -236,8 +240,8 @@ class History:
     def index_result(self, db, job_id, saved):
         self.index_entities(db, job_id, (item["entity"] for item in saved.get("entities", [])))
 
-    def start(self, job, payload):
-        scope = {key: payload[key] for key in ("entities", "delta", "state")
+    def start(self, job, payload, advancement=None):
+        scope = {key: payload[key] for key in ("entities", "delta", "state", "extra_state", "schedule_name")
                  if isinstance(payload.get(key), str)}
         if job.operation == "inventory" and isinstance(payload.get("mode"), str):
             scope["mode"] = payload["mode"]
@@ -254,6 +258,10 @@ class History:
                 VALUES (?, ?, ?, ?, ?, ?, 'running')
             """, (job.id, job.started, job.operation, job.applying, job.backend, json.dumps(scope)))
             self.index_entities(db, job.id, split_entity_ids(scope.get("entities", "")))
+            if advancement:
+                identifier, due = advancement
+                db.execute("UPDATE cleanup_schedules SET enabled = ?, due = ? WHERE id = ?",
+                           (due is not None, due, identifier))
 
     def end(self, job_id, status, result=None, error=None, detail=None):
         saved = None if result is None else {key: value for key, value in result.items() if key != "token"}
