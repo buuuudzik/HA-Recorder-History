@@ -2020,13 +2020,26 @@ function renderSchedules() {
     skip: "scheduleOverlapSkipHint", coalesce: "scheduleOverlapCoalesceHint", queue: "scheduleOverlapQueueHint",
   }[$("schedule-overlap").value]);
   $("schedule-reset").hidden = !editingSchedule;
-  if (!schedules.length) {
+  renderScheduleList();
+}
+
+function renderScheduleList() {
+  const weekday = $("schedule-weekday");
+  const terms = foldEntitySearch($("schedule-search").value.trim()).split(/\s+/).filter(Boolean);
+  const visible = terms.length ? schedules.filter((item) => {
+    const entity = item.scope.entities;
+    const haystack = foldEntitySearch([scheduleDisplayName(item.name, item.scope), entity,
+      entityNames.get(entity) ?? ""].join(" "));
+    return terms.every((term) => haystack.includes(term));
+  }) : schedules;
+  $("schedule-no-results").hidden = !terms.length || Boolean(visible.length);
+  if (!visible.length) {
     $("schedule-table").replaceChildren();
     return;
   }
   const recurrenceKeys = { once: "scheduleOnce", daily: "scheduleDaily", weekly: "scheduleWeekly", monthly: "scheduleMonthly" };
   table("schedule-table", ["scheduleName", "entity", "operation", "scheduleRepeat", "scheduleNext", "historyActions"].map((key) => t(key)),
-    schedules.map((item) => {
+    visible.map((item) => {
       const actions = document.createElement("div");
       actions.className = "history-actions";
       const add = (label, callback, disabled = false) => {
@@ -2211,6 +2224,7 @@ for (const field of ["schedule-entity", "schedule-days", "schedule-delta", "sche
 }
 $("schedule-repeat").addEventListener("change", renderSchedules);
 $("schedule-overlap").addEventListener("change", renderSchedules);
+$("schedule-search").addEventListener("input", renderScheduleList);
 $("schedule-reset").addEventListener("click", () => editSchedule());
 scheduleForm.addEventListener("submit", (event) => {
   event.preventDefault();

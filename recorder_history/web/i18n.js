@@ -2,6 +2,8 @@
 
 const messages = {
   "en": {
+    "scheduleSearch": "Search schedules by name or entity",
+    "scheduleNoMatches": "No matching schedules.",
     "scheduleQueueTitle": "Schedule queue",
     "scheduleQueueEmpty": "No waiting jobs.",
     "scheduleQueuePosition": "Order",
@@ -382,6 +384,8 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "scheduleSearch": "Szukaj harmonogramów po nazwie lub encji",
+    "scheduleNoMatches": "Brak pasujących harmonogramów.",
     "scheduleQueueTitle": "Kolejka harmonogramów",
     "scheduleQueueEmpty": "Brak oczekujących zadań.",
     "scheduleQueuePosition": "Kolejność",
@@ -762,6 +766,8 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "scheduleSearch": "Zeitpläne nach Name oder Entität suchen",
+    "scheduleNoMatches": "Keine passenden Zeitpläne.",
     "scheduleQueueTitle": "Zeitplan-Warteschlange",
     "scheduleQueueEmpty": "Keine wartenden Aufgaben.",
     "scheduleQueuePosition": "Reihenfolge",
@@ -1142,6 +1148,8 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "scheduleSearch": "Rechercher par nom ou entité",
+    "scheduleNoMatches": "Aucune planification correspondante.",
     "scheduleQueueTitle": "File des planifications",
     "scheduleQueueEmpty": "Aucune tâche en attente.",
     "scheduleQueuePosition": "Ordre",
@@ -1522,6 +1530,8 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "scheduleSearch": "Buscar programaciones por nombre o entidad",
+    "scheduleNoMatches": "No hay programaciones coincidentes.",
     "scheduleQueueTitle": "Cola de programaciones",
     "scheduleQueueEmpty": "No hay tareas en espera.",
     "scheduleQueuePosition": "Orden",

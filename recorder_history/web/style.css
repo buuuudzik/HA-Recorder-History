@@ -426,3 +426,8 @@ dialog::backdrop { background: #06171999; }
 .queue-priority { background: var(--large-soft); color: var(--large-ink); }
 #schedule-queue-table tr:has(.queue-priority) td { background: color-mix(in srgb, var(--large-soft) 60%, var(--surface)); }
 #schedule-queue-table tr:has(.queue-priority) td:first-child { box-shadow: inset .24rem 0 var(--large-ink); }
+
+.schedule-search-label { display: block; max-width: 27rem; margin-block: .45rem; }
+.schedule-search-icon { position: relative; display: block; }
+.schedule-search-icon .action-icon { position: absolute; top: 50%; inset-inline-start: .6rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+#schedule-search { padding-inline-start: 2rem; }

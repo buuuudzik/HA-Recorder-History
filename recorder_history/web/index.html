@@ -329,6 +329,13 @@
           </div>
         </form>
         <p id="schedule-status" role="status"></p>
+        <label class="schedule-search-label">
+          <span class="visually-hidden" data-i18n="scheduleSearch">Search schedules</span>
+          <span class="schedule-search-icon" data-icon="search">
+            <input id="schedule-search" type="search" data-placeholder="scheduleSearch" placeholder="Search schedules">
+          </span>
+        </label>
+        <p id="schedule-no-results" class="hint" role="status" data-i18n="scheduleNoMatches" hidden>No matching schedules.</p>
         <div id="schedule-table" class="table-scroll" role="region" tabindex="0" data-aria-label="schedulesTitle"></div>
       </section>
     </div>

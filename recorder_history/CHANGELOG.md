@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.18
+
+- Add live filtering of saved schedules by schedule name, entity name or entity ID.
+
 ## 0.9.17
 
 - Add a dedicated schedule queue view with highlighted waiting jobs, per-run priority and removal.
