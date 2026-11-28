@@ -87,7 +87,8 @@ function t(key, values = {}) {
     key = "databaseLockLimit";
   }
   const translations = messages[language];
-  const template = Object.hasOwn(translations, key) ? translations[key] : translations.connectionError;
+  const template = Object.hasOwn(translations, key) ? translations[key]
+    : Object.hasOwn(messages.en, key) ? messages.en[key] : (translations.connectionError ?? messages.en.connectionError);
   return template.replace(/\{(\w+)\}/g, (placeholder, name) => {
     const value = values[name];
     if (value === undefined) return placeholder;
@@ -95,15 +96,23 @@ function t(key, values = {}) {
   });
 }
 
-function savedLanguage() {
+function homeAssistantLanguage() {
+  if (window.parent === window) return undefined;
   try {
-    const saved = localStorage.getItem("recorderHistory.language");
-    if (saved === "en" || saved === "pl") return saved;
+    const parent = window.parent;
+    const host = parent.document.querySelector("home-assistant");
+    if (!host) return undefined;
+    let locale = host.hass?.locale?.language ?? host.hass?.language;
+    if (!locale) {
+      const saved = parent.localStorage.getItem("selectedLanguage");
+      if (saved) locale = JSON.parse(saved);
+    }
+    const code = typeof locale === "string" ? locale.toLowerCase().split(/[-_]/)[0] : "";
+    return Object.hasOwn(messages, code) ? code : undefined;
   } catch {
-    // The panel still works when the iframe cannot access browser storage.
+    // Ingress proxies can isolate the frame from the Home Assistant frontend.
+    return undefined;
   }
-  const supported = navigator.languages.find((locale) => /^(en|pl)(-|$)/i.test(locale));
-  return supported?.split("-")[0].toLowerCase() ?? "en";
 }
 
 function applyLanguage(selected) {
@@ -733,15 +742,7 @@ $("confirm").addEventListener("close", async () => {
   }
 });
 
-$("language").addEventListener("change", (event) => {
-  const selected = event.target.value;
-  applyLanguage(selected);
-  try {
-    localStorage.setItem("recorderHistory.language", selected);
-  } catch {
-    // The language change applies for this visit even without browser storage.
-  }
-});
+$("language").addEventListener("change", (event) => applyLanguage(event.target.value));
 
 function cleanupOutcome(result) {
   const reason = t(result.cleanup_error, { detail: result.detail });
@@ -1899,7 +1900,9 @@ scheduleForm.addEventListener("submit", (event) => {
 });
 
 for (const button of document.querySelectorAll("[data-icon]")) setButtonIcon(button, button.dataset.icon);
-applyLanguage(savedLanguage());
+const detectedLanguage = homeAssistantLanguage();
+$("language-picker").hidden = Boolean(detectedLanguage);
+applyLanguage(detectedLanguage ?? "en");
 try {
   const lastTab = sessionStorage.getItem("recorderHistory.tab");
   if (tabs.includes(lastTab)) activateTab(lastTab);

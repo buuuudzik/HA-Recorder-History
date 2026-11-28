@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.8
+
+- Add German, French and Spanish translations and use the Home Assistant interface language when available. Show the language picker and default to English otherwise.
+
 ## 0.9.7
 
 - Add a read-only test action next to the manual schedule run and save its result in operation history.
