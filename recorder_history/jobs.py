@@ -243,7 +243,7 @@ class History:
         self.index_entities(db, job_id, (item["entity"] for item in saved.get("entities", [])))
 
     def start(self, job, payload, queue_id=None):
-        scope = {key: payload[key] for key in ("entities", "delta", "state", "extra_state", "schedule_name")
+        scope = {key: payload[key] for key in ("entities", "delta", "state", "extra_state", "protected_values", "schedule_name")
                  if isinstance(payload.get(key), str)}
         if job.schedule_id and payload.get("all_history") is True:
             scope["all_history"] = True

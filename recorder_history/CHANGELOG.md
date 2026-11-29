@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.20
+
+- Protect configured values during deduplication, allowing only adjacent identical repeats to be removed. Zero is protected by default.
+
 ## 0.9.19
 
 - Compare original and simplified numeric readings on a chart in the live duplicate preview.

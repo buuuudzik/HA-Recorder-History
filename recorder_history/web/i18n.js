@@ -2,6 +2,9 @@
 
 const messages = {
   "en": {
+    "protectedValues": "Protected values",
+    "protectedValuesHint": "Separate values with commas. Use a decimal point. Only adjacent repeats with the same attributes can be removed. Clear the field to disable protection.",
+    "invalidProtectedValues": "Enter up to 50 protected values, each no longer than 255 characters.",
     "liveSampleChart": "Chart comparing original readings with the readings after cleanup",
     "liveSampleOriginal": "Original readings",
     "liveSampleRetained": "After cleanup",
@@ -387,6 +390,9 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "protectedValues": "Wartości chronione",
+    "protectedValuesHint": "Oddziel wartości przecinkami, a ułamki zapisuj z kropką. Usuwane mogą być tylko sąsiednie powtórzenia o tych samych atrybutach. Puste pole wyłącza ochronę.",
+    "invalidProtectedValues": "Podaj maksymalnie 50 wartości chronionych, każdą do 255 znaków.",
     "liveSampleChart": "Porównanie oryginalnych pomiarów z przebiegiem po czyszczeniu",
     "liveSampleOriginal": "Oryginalne pomiary",
     "liveSampleRetained": "Po czyszczeniu",
@@ -772,6 +778,9 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "protectedValues": "Geschützte Werte",
+    "protectedValuesHint": "Trenne Werte mit Kommas und nutze einen Dezimalpunkt. Nur benachbarte Wiederholungen mit gleichen Attributen sind löschbar. Ein leeres Feld deaktiviert den Schutz.",
+    "invalidProtectedValues": "Gib bis zu 50 geschützte Werte mit jeweils höchstens 255 Zeichen ein.",
     "liveSampleChart": "Vergleich zwischen ursprünglichen und bereinigten Messwerten",
     "liveSampleOriginal": "Ursprüngliche Messwerte",
     "liveSampleRetained": "Nach der Bereinigung",
@@ -1157,6 +1166,9 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "protectedValues": "Valeurs protégées",
+    "protectedValuesHint": "Séparez les valeurs par des virgules et utilisez un point décimal. Seules les répétitions consécutives aux mêmes attributs sont supprimables. Videz le champ pour désactiver la protection.",
+    "invalidProtectedValues": "Saisissez jusqu’à 50 valeurs protégées de 255 caractères maximum chacune.",
     "liveSampleChart": "Comparaison des mesures avant et après nettoyage",
     "liveSampleOriginal": "Mesures d’origine",
     "liveSampleRetained": "Après nettoyage",
@@ -1542,6 +1554,9 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "protectedValues": "Valores protegidos",
+    "protectedValuesHint": "Separa los valores con comas y usa un punto decimal. Solo se pueden eliminar repeticiones consecutivas con los mismos atributos. Deja el campo vacío para desactivar la protección.",
+    "invalidProtectedValues": "Introduce hasta 50 valores protegidos, con un máximo de 255 caracteres cada uno.",
     "liveSampleChart": "Comparación de las mediciones antes y después de la limpieza",
     "liveSampleOriginal": "Mediciones originales",
     "liveSampleRetained": "Tras la limpieza",

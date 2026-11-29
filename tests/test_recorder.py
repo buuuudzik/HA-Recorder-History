@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -163,6 +164,38 @@ class RecorderTest(unittest.TestCase):
             rows, _ = db.execute("SELECT state_id FROM states WHERE state_id = 1331")
             self.assertEqual(len(rows), 1)
 
+
+    def test_dedupe_protects_values_except_adjacent_repeats(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "states.db"
+            with closing(sqlite3.connect(path)) as db, db:
+                seed(db.execute)
+                db.execute("INSERT INTO states_meta VALUES (1000, 'sensor.protected')")
+                values = ["5.4", "6.7", "0", "0.0", "3", "0", "100", "100", "100", "9", "8"]
+                db.executemany("""
+                    INSERT INTO states (state_id, metadata_id, state, last_updated_ts, attributes_id)
+                    VALUES (?, 1000, ?, ?, ?)
+                """, ((100 + index, state, index, 2 if index == 8 else 1)
+                      for index, state in enumerate(values)))
+            backend = SQLite(path)
+            options = {"operation": "simplify", "entities": "sensor.protected", "delta": "200"}
+            result = run(backend, options, b"test-key", False)
+            self.assertEqual([row["ts"] for row in result["sample"] if not row["candidate"]][:3], [0, 2, 5])
+            result = run(backend, {**options, "protected_values": "0, 100", "extra_state": "0"},
+                         b"test-key", False)
+            self.assertEqual([row["ts"] for row in result["sample"] if not row["candidate"]],
+                             [0, 2, 5, 6, 8, 9, 10])
+            result = run(backend, {**options, "protected_values": ""}, b"test-key", False)
+            self.assertTrue(result["sample"][2]["candidate"])
+            previews = CleanupPreviews()
+            self.addCleanup(previews.close)
+            options = {**options, "protected_values": "0, 100"}
+            result = run(backend, options, b"test-key", True, previews=previews)
+            after = run(backend, {**options, "token": result["token"]}, b"test-key", True, previews=previews)
+            self.assertEqual(after["deleted"], 4)
+            with backend.transaction(write=False) as db:
+                rows, _ = db.execute("SELECT state FROM states WHERE metadata_id = 1000 ORDER BY state_id")
+            self.assertEqual([row["state"] for row in rows], ["5.4", "0", "0", "100", "100", "9", "8"])
 
     def verify_repack(self, backend):
         options = {"repack_data_free_sensor": "sensor.data", "repack_temp_free_sensor": "sensor.temp"}

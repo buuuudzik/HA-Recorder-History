@@ -103,7 +103,7 @@ class Schedules:
             if not all_history and scope["keep_days"] == 0:
                 raise RequestError("invalidKeepDays")
             options.update(delta=scope.get("delta"), extra_state=scope.get("extra_state", ""),
-                           all_history=all_history)
+                           all_history=all_history, protected_values=scope.get("protected_values", "0"))
             cleanup_options(operation, options)
         repeat = rule.get("repeat")
         if repeat not in ("once", "daily", "weekly", "monthly"):

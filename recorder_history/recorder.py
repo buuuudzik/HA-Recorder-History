@@ -11,6 +11,7 @@ import time
 from collections import deque
 from contextlib import nullcontext
 from decimal import Decimal, InvalidOperation, localcontext
+from functools import lru_cache
 from itertools import islice
 from tempfile import TemporaryFile
 
@@ -273,6 +274,21 @@ def row_fingerprint(entity, row):
     return hashlib.sha256(scan_row_data(entity, row)).hexdigest()
 
 
+def protected_states(data):
+    raw = data.get("protected_values", "0")
+    if not isinstance(raw, str) or len(raw) > 2000:
+        raise RequestError("invalidProtectedValues")
+    values = {part.strip() for part in re.split(r"[,;\n]", raw) if part.strip()}
+    if len(values) > 50 or any(len(value) > 255 for value in values):
+        raise RequestError("invalidProtectedValues")
+    numeric = set()
+    text = set()
+    for value in values:
+        parsed = number(value)
+        (text if parsed is None else numeric).add(value if parsed is None else parsed)
+    return numeric, text
+
+
 def cleanup_options(operation, data):
     sample_size = data.get("sample_size", PREVIEW_LIMIT)
     if type(sample_size) is not int or not 1 <= sample_size <= 1000:
@@ -285,15 +301,19 @@ def cleanup_options(operation, data):
         delta = number(raw) if isinstance(raw, str) else None
         if delta is None or delta < 0:
             raise RequestError("invalidDelta")
-        return delta, extra_state or None, sample_size
+        return delta, extra_state or None, sample_size, protected_states(data)
     target = data.get("state")
     if not isinstance(target, str) or not 1 <= len(target) <= 255:
         raise RequestError("invalidState")
-    return None, target, sample_size
+    return None, target, sample_size, (set(), set())
 
 
 def scan(db, operation, data, conditions, params, entities, backend, candidates, control):
-    delta, target, sample_size = cleanup_options(operation, data)
+    delta, target, sample_size, (protected_numbers, protected_text) = cleanup_options(operation, data)
+
+    @lru_cache(maxsize=1024)
+    def protected_state(value):
+        return value in protected_text or (bool(protected_numbers) and number(value) in protected_numbers)
     if not entities:
         raise RequestError("entitiesRequired")
     state_bytes = STATE_BYTES.format(byte_cast=backend.byte_cast)
@@ -327,7 +347,7 @@ def scan(db, operation, data, conditions, params, entities, backend, candidates,
             rows = iter(cursor)
             total = count = estimated = 0
             next_update = time.monotonic() + 0.5
-            anchor = None
+            anchor = previous = None
             row = next(rows, None)
             while row is not None:
                 if control:
@@ -342,8 +362,13 @@ def scan(db, operation, data, conditions, params, entities, backend, candidates,
                         unusual[state] += 1
                     elif len(unusual) < 30 and not NUMERIC_STATE.fullmatch(state.strip()):
                         unusual[state] = 1
+                keep_value = operation == "simplify" and protected_state(row["state"])
+                if keep_value:
+                    state_match = False
                 if row["id"] not in protected:
-                    if state_match or operation == "remove":
+                    if keep_value:
+                        candidate = following is not None and previous is not None and equivalent(row, previous, 0)
+                    elif state_match or operation == "remove":
                         candidate = state_match
                     elif following is not None and anchor is not None:
                         candidate = equivalent(row, anchor, delta)
@@ -383,7 +408,7 @@ def scan(db, operation, data, conditions, params, entities, backend, candidates,
                         if publish_sample and len(sample) != published_size:
                             control.analysis_sample = sample.copy()
                         next_update = now + 0.5
-                row = following
+                previous, row = row, following
         completed_entries += total
         completed_candidates += count
         completed_bytes += estimated
@@ -540,7 +565,7 @@ def run(backend, data, secret, cleanup_enabled, control=None, previews=None):
     if operation not in ("simplify", "remove"):
         raise RequestError("invalidOperation")
     scope = (backend.identity(), operation, entities, conditions, params, data.get("delta"), data.get("state"),
-             data.get("extra_state"))
+             data.get("extra_state"), data.get("protected_values", "0"))
     if apply:
         if previews is None:
             raise RequestError("cleanupPreviewExpired")
