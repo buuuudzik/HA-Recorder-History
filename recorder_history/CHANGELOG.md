@@ -3,6 +3,7 @@
 ## 0.10.8
 
 - Use compact entry counts and rounded logical sizes in the entity inventory.
+- Add a visible label above the inventory sort controls.
 
 ## 0.10.7
 
