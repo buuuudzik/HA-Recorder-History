@@ -1506,6 +1506,9 @@ function inventoryPalette(id, vertical = false) {
 
   return {
     close,
+    closeWithin(container) {
+      if (anchor && container.contains(anchor)) close();
+    },
     toggle(button, label, choices) {
       if (panel.matches(":popover-open") && anchor === button) {
         close(true);
@@ -1592,30 +1595,32 @@ function scheduleCalendar(linked, action) {
   return button;
 }
 
-function inventoryRunSchedule(schedule) {
+function scheduleRunButton(schedule, feedbackId) {
   const modes = scheduleRunModes(schedule);
-  const run = async (mode, anchor) => {
-    const feedback = $(anchor.closest("#easy-candidates") ? "easy-schedule-feedback" : "inventory-schedule-feedback");
+  const run = async (mode) => {
+    const feedback = feedbackId ? $(feedbackId) : null;
     const request = runScheduleMode(schedule, mode);
     if (!request) return;
     await request;
-    feedback.hidden = !scheduleStatus;
-    if (scheduleStatus) feedback.textContent = t(scheduleStatus.key, scheduleStatus.values);
+    if (feedback) {
+      feedback.hidden = !scheduleStatus;
+      if (scheduleStatus) feedback.textContent = t(scheduleStatus.key, scheduleStatus.values);
+    }
   };
   const button = iconButton("play", "scheduleRun", (anchor) => {
-    if (modes.length === 1) return run(modes[0], anchor);
+    if (modes.length === 1) return run(modes[0]);
     runPalette.toggle(anchor, "scheduleRun", modes.map((mode) => {
       const label = mode.key === "scheduleRun" ? "scheduleRunConfigured" : mode.key;
       const choice = iconButton(mode.icon, label, () => {
         runPalette.close(true);
-        run(mode, anchor);
+        run(mode);
       });
       choice.append(textElement("span", t(label)));
       return choice;
     }));
   });
-  button.dataset.inventoryRun = "";
-  button.disabled = scheduleBusy;
+  button.dataset.scheduleRun = "";
+  button.disabled = !cleanupAllowed || scheduleBusy;
   if (modes.length > 1) runPalette.bind(button);
   return button;
 }
@@ -1719,7 +1724,7 @@ function renderInventory() {
       }
       const calendar = scheduleCalendar(linked, () => openInventorySchedule(row.entity, linked));
       actions.append(calendar, scan);
-      if (linked.length === 1 && cleanupAllowed) actions.append(inventoryRunSchedule(linked[0]));
+      if (linked.length === 1 && cleanupAllowed) actions.append(scheduleRunButton(linked[0], "inventory-schedule-feedback"));
       actions.append(inventorySizePicker(row));
       return [entity, row.entries == null ? "—" : compactEntryLabel(row.entries),
         compactInventorySize(row.logical_bytes), compactInventorySize(row.stored_bytes),
@@ -2549,6 +2554,7 @@ function renderSchedules(updateList = true) {
 }
 
 function renderScheduleList() {
+  runPalette.closeWithin($("schedule-table"));
   const weekday = $("schedule-weekday");
   const terms = foldEntitySearch($("schedule-search").value.trim()).split(/\s+/).filter(Boolean);
   syncChoiceButtons("schedule-sort");
@@ -2577,7 +2583,7 @@ function renderScheduleList() {
       const actions = document.createElement("div");
       actions.className = "history-actions";
       const add = (label, callback, disabled = false) => {
-        const icons = { scheduleEdit: "edit", scheduleDuplicate: "copy", scheduleRun: "play", scheduleRunAll: "chart", scheduleTest: "search", scheduleRunCurrent: "calendar", scheduleTestCurrent: "target",
+        const icons = { scheduleEdit: "edit", scheduleDuplicate: "copy", scheduleTest: "search", scheduleTestCurrent: "target",
           schedulePause: "pause", scheduleResume: "refresh", cancelJob: "close", scheduleDelete: "trash", scheduleClearQueue: "close" };
         const button = iconButton(icons[label], label, callback, label === "scheduleDelete" || label === "cancelJob");
         button.disabled = disabled || scheduleBusy;
@@ -2586,7 +2592,7 @@ function renderScheduleList() {
       add("scheduleEdit", () => editSchedule(item), !cleanupAllowed);
       add("scheduleDuplicate", () => editSchedule(item, true), !cleanupAllowed);
       const simplify = item.scope.operation === "simplify";
-      for (const mode of scheduleRunModes(item)) add(mode.key, () => runScheduleMode(item, mode), !cleanupAllowed);
+      actions.append(scheduleRunButton(item));
       add("scheduleTest", () => scheduleAction({ action: "test", id: item.id }));
       if (simplify) add("scheduleTestCurrent", () => scheduleAction({ action: "test_current", id: item.id }));
       add(item.enabled ? "schedulePause" : "scheduleResume", () =>
@@ -2710,7 +2716,7 @@ async function loadSchedules() {
 
 async function scheduleAction(payload) {
   scheduleBusy = true;
-  const runButtons = () => document.querySelectorAll("[data-inventory-run]");
+  const runButtons = () => document.querySelectorAll("[data-schedule-run]");
   for (const button of runButtons()) button.disabled = true;
   scheduleStatus = undefined;
   if (payload.action === "save") scheduleEditorError = undefined;
@@ -2756,7 +2762,7 @@ async function scheduleAction(payload) {
     else scheduleStatus = message;
   } finally {
     scheduleBusy = false;
-    for (const button of runButtons()) button.disabled = false;
+    for (const button of runButtons()) button.disabled = !cleanupAllowed;
     renderSchedules();
   }
 }
@@ -2992,7 +2998,7 @@ function renderEasyCandidates() {
     const calendar = scheduleCalendar(linked, () => openInventorySchedule(row.entity, linked));
     calendar.disabled = !cleanupAllowed;
     actions.append(calendar);
-    if (linked.length === 1 && cleanupAllowed) actions.append(inventoryRunSchedule(linked[0]));
+    if (linked.length === 1 && cleanupAllowed) actions.append(scheduleRunButton(linked[0], "easy-schedule-feedback"));
     item.append(entity, measurement, actions);
     list.append(item);
   }

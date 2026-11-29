@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.14
+
+- Use the same run-mode menu in the schedule list, inventory, and Guide.
+
 ## 0.10.13
 
 - Give the Guide tab a natural name in each supported language.
