@@ -94,6 +94,15 @@ class Inventory:
             rows = db.execute("SELECT entity FROM inventory WHERE catalog = ? ORDER BY entity", (self.key,))
             return [row["entity"] for row in rows]
 
+    def largest_measurements(self):
+        with self.history.connect() as db:
+            rows = db.execute("""
+                SELECT entity, entries, stored_bytes FROM inventory
+                WHERE catalog = ? AND measured IS NOT NULL AND stored_bytes > 0
+                ORDER BY stored_bytes DESC, entity LIMIT 8
+            """, (self.key,))
+            return [dict(row) for row in rows]
+
     def measurements(self, entities):
         identifiers = sorted(set(entities))
         measured = {}

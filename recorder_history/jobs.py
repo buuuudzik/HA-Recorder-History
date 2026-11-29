@@ -334,6 +334,25 @@ class History:
             """, params).fetchall()
         return {"entries": [self.decode(row) for row in rows[:50]], "more": len(rows) > 50}
 
+    def recovery_candidates(self, backend):
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT result, scope, finished FROM history
+                WHERE backend = ? AND operation = 'simplify' AND applying = 0
+                  AND status = 'completed' AND stale = 0 AND result IS NOT NULL
+                ORDER BY finished DESC, id DESC LIMIT 100
+            """, (backend,)).fetchall()
+        latest = {}
+        for row in rows:
+            scope = json.loads(row["scope"])
+            for entity in json.loads(row["result"]).get("entities", []):
+                identifier = entity.get("entity")
+                if identifier and identifier not in latest:
+                    latest[identifier] = {**entity, "measured": row["finished"],
+                                          "start": scope.get("start"), "end": scope.get("end")}
+        return sorted((item for item in latest.values() if item["bytes"] > 0),
+                      key=lambda item: (-item["bytes"], item["entity"]))[:8]
+
     def get(self, job_id):
         with self.connect() as db:
             row = db.execute("SELECT * FROM history WHERE id = ?", (job_id,)).fetchone()

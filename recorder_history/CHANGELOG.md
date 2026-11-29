@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.25
+
+- Add Easy Mode with a six-step workflow, embedded tools and cleanup candidates ranked from existing measurements and previews.
+
 ## 0.9.24
 
 - Make schedule editing explicit and add clearly labeled cancel controls.

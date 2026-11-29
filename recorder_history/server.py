@@ -274,6 +274,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, self.server.schedule_overview())
         elif path == "/api/entity-names":
             self.send_json(200, {**get_entity_directory(), "entities": self.server.inventory.entity_ids()})
+        elif path == "/api/easy-candidates":
+            try:
+                self.send_json(200, {"recovery": self.server.history.recovery_candidates(self.server.backend.name),
+                                     "largest": self.server.inventory.largest_measurements()})
+            except sqlite3.Error:
+                self.send_json(503, {"error": "historyError"})
         elif path == "/api/entity-state":
             self.entity_state(url.query)
         elif path == "/api/repack":

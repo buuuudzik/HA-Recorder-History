@@ -446,3 +446,18 @@ dialog::backdrop { background: #06171999; }
   padding: .45rem .65rem; margin-block: .5rem .65rem; overflow-wrap: anywhere;
 }
 .schedule-edit-banner button { display: inline-flex; align-items: center; gap: .35rem; margin: 0; }
+
+.easy-guide { max-width: 49rem; }
+.easy-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem; color: var(--muted); }
+#easy-progress { width: min(100%, 18rem); accent-color: var(--accent); }
+.easy-steps > section { background: var(--muted-surface); padding: .85rem; margin-top: .75rem; box-shadow: none; }
+.easy-steps button, .easy-actions button { display: inline-flex; align-items: center; gap: .4rem; }
+.easy-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .7rem; }
+.easy-table-order { margin-block: .45rem; padding-inline-start: 1.7rem; }
+
+#easy-tool { margin-top: .75rem; }
+#easy-tool > .tab-panel { overflow: visible; }
+.easy-candidates ul { margin-block: .3rem .75rem; padding: 0; list-style: none; }
+.easy-candidates li { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .6rem; }
+.easy-candidates li button { padding: .2rem .38rem; margin: .12rem 0; overflow-wrap: anywhere; text-align: start; }
+.easy-candidates li small { color: var(--muted); }

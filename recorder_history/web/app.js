@@ -132,6 +132,7 @@ function applyLanguage(selected) {
   renderInventory();
   renderSummary();
   renderRepack();
+  renderEasyMode();
   renderSchedules();
   $("time-info").textContent = t("timeHint", { timezone });
   renderDatePresets();
@@ -520,7 +521,7 @@ async function loadEntityNames() {
     indexEntitySearch(entities);
     for (const update of entitySearchInputs) update();
     for (const element of document.querySelectorAll("[data-entity-name]")) showEntityName(element);
-    if (currentTab === "schedules") renderSchedules();
+    if (isTab("schedules")) renderSchedules();
     renderHistory();
     renderActive();
   } catch {
@@ -775,10 +776,10 @@ function setBusy(value) {
 }
 
 function renderCurrentResult() {
-  if (currentTab === "history" && selectedHistory?.result && !selectedHistory.applying
+  if (isTab("history") && selectedHistory?.result && !selectedHistory.applying
       && selectedHistory.operation !== "inventory") {
     render({ payload: selectedHistory, result: selectedHistory.result, archived: true });
-  } else if (currentTab === "analysis" && view) {
+  } else if (isTab("analysis") && view) {
     render(view);
   } else {
     $("result").hidden = true;
@@ -787,13 +788,18 @@ function renderCurrentResult() {
 
 function invalidate() {
   view = undefined;
-  if (currentTab === "analysis") $("result").hidden = true;
+  if (isTab("analysis")) $("result").hidden = true;
   setStatus();
 }
 
-const tabs = ["analysis", "summary", "inventory", "history", "schedules", "repack"];
+const tabs = ["analysis", "summary", "inventory", "history", "schedules", "easy", "repack"];
+
+function isTab(tab) {
+  return currentTab === tab || (currentTab === "easy" && easyEmbeddedTab === tab);
+}
 
 function activateTab(tab, focus = false) {
+  if (tab !== "easy") mountEasyTool(null);
   currentTab = tab;
   for (const name of tabs) {
     const selected = name === tab;
@@ -809,6 +815,7 @@ function activateTab(tab, focus = false) {
   }
   renderCurrentResult();
   if (tab === "repack") checkRepack();
+  if (tab === "easy" && easyStep === 1) loadEasyCandidates();
   if (tab === "summary") refreshSummary();
   if (tab === "history") refreshHistory();
   if (tab === "schedules") {
@@ -865,12 +872,13 @@ async function submitPreview(payload, focusResult = false) {
     view = { payload, result, cleanup };
     renderCurrentResult();
     setStatus("ready");
-    if (focusResult && currentTab === "analysis") $("result-title").focus();
+    if (focusResult && isTab("analysis")) $("result-title").focus();
   } catch (error) {
     showError(error);
   } finally {
     setBusy(false);
     refreshHistory();
+    if (currentTab === "easy" && easyStep === 1) loadEasyCandidates();
   }
 }
 
@@ -1105,14 +1113,15 @@ async function refreshActive() {
     ({ active } = await jsonResponse(await fetch("./api/active")));
     if (previous?.id !== active?.id) {
       refreshHistory();
-      if (currentTab === "schedules") loadSchedules();
+      if (isTab("schedules")) loadSchedules();
+      if (currentTab === "easy" && easyStep === 1) loadEasyCandidates();
     }
     if ((previous?.operation === "inventory" || active?.operation === "inventory")
         && (previous?.id !== active?.id || previous?.progress?.done !== active?.progress?.done)) {
       refreshInventory();
       summaryDirty = true;
     }
-    if (currentTab === "summary" && summaryDirty && !summaryLoading
+    if (isTab("summary") && summaryDirty && !summaryLoading
         && (active?.operation !== "inventory" || Date.now() - summaryLastRefresh >= 5000)) {
       refreshSummary();
     }
@@ -1646,7 +1655,8 @@ function useInventoryEntity(entity) {
   invalidate();
   showOperation();
   updateEntityHistory();
-  activateTab("analysis");
+  if (currentTab === "easy") mountEasyTool("analysis");
+  else activateTab("analysis");
   $("entities").focus();
 }
 
@@ -2317,8 +2327,9 @@ async function scheduleAction(payload) {
       scheduleStatus = { key: "scheduleTestStarted" };
       waitForJob(response.job).then(async () => {
         scheduleStatus = { key: "scheduleTestReady" };
-        if (currentTab === "schedules") {
-          activateTab("history");
+        if (isTab("schedules")) {
+          if (currentTab === "easy") mountEasyTool("history");
+          else activateTab("history");
           await openHistory(response.job);
         }
       }).catch((error) => {
@@ -2391,6 +2402,140 @@ scheduleForm.addEventListener("submit", (event) => {
   });
 });
 
+let easyEmbeddedTab = null;
+let easyCandidates;
+let easyCandidatesRequest = 0;
+
+function mountEasyTool(tab) {
+  const host = $("easy-tool");
+  if (easyEmbeddedTab && easyEmbeddedTab !== tab) {
+    const previous = $(`panel-${easyEmbeddedTab}`);
+    previous.hidden = true;
+    previous.setAttribute("role", "tabpanel");
+    $("panel-easy").parentElement.append(previous);
+  }
+  easyEmbeddedTab = tab;
+  host.hidden = !tab;
+  if (!tab) return;
+  const panel = $(`panel-${tab}`);
+  host.append(panel);
+  panel.setAttribute("role", "region");
+  panel.hidden = false;
+  renderCurrentResult();
+  if (tab === "summary") refreshSummary();
+  if (tab === "inventory") refreshInventory();
+  if (tab === "repack") checkRepack();
+  if (tab === "history") refreshHistory();
+  if (tab === "schedules") {
+    loadSchedules();
+    requestScheduleReadings();
+  }
+}
+
+async function loadEasyCandidates() {
+  const request = ++easyCandidatesRequest;
+  try {
+    const result = await jsonResponse(await fetch("./api/easy-candidates"));
+    if (request !== easyCandidatesRequest) return;
+    easyCandidates = result;
+  } catch {
+    if (request !== easyCandidatesRequest) return;
+    easyCandidates = { error: true };
+  }
+  renderEasyCandidates();
+}
+
+function renderEasyCandidates() {
+  const container = $("easy-candidates");
+  if (!easyCandidates) {
+    container.textContent = t("reading");
+    return;
+  }
+  if (easyCandidates.error) {
+    container.textContent = t("historyError");
+    return;
+  }
+  container.replaceChildren();
+  const groups = [
+    ["easyRecovery", easyCandidates.recovery, true],
+    ["easyLargest", easyCandidates.largest, false],
+  ];
+  for (const [key, rows, recovery] of groups) {
+    if (!rows.length) continue;
+    const list = document.createElement("ul");
+    container.append(textElement("h4", t(key)), list);
+    for (const row of rows) {
+      const item = document.createElement("li");
+      const button = textElement("button", entityNames.get(row.entity) || row.entity);
+      button.type = "button";
+      button.title = row.entity;
+      button.disabled = busy;
+      button.addEventListener("click", () => {
+        if (busy) return;
+        $("operation").value = "simplify";
+        useInventoryEntity(row.entity);
+      });
+      const value = recovery ? t("easyRecoverySize", { size: bytes(row.bytes), count: row.candidates })
+        : bytes(row.stored_bytes);
+      const detail = recovery ? `${value} · ${t("historyDateScope", {
+        start: row.start == null ? "—" : localDate(row.start), end: row.end == null ? "—" : localDate(row.end),
+      })}` : value;
+      item.append(button, textElement("small", detail));
+      list.append(item);
+    }
+  }
+  if (!container.childElementCount) container.textContent = t("easyNoCandidates");
+}
+
+const easySteps = [...document.querySelectorAll("[data-easy-step]")];
+let easyStep = 0;
+try {
+  const saved = Number(sessionStorage.getItem("recorderHistory.easyStep"));
+  if (Number.isInteger(saved) && saved >= 0 && saved <= easySteps.length) easyStep = saved;
+} catch {
+  // Navigation works without session storage.
+}
+
+function renderEasyMode(focus = false) {
+  renderEasyCandidates();
+  const done = easyStep === easySteps.length;
+  for (const [index, panel] of easySteps.entries()) panel.hidden = index !== easyStep;
+  $("easy-progress").value = easyStep;
+  $("easy-step-count").textContent = done ? t("easyDoneCount", { total: easySteps.length })
+    : t("easyStepCount", { step: easyStep + 1, total: easySteps.length });
+  $("easy-finished").hidden = !done;
+  $("easy-back").disabled = easyStep === 0;
+  $("easy-next").hidden = done;
+  $("easy-reset").hidden = !done;
+  $("easy-next-label").textContent = t(easyStep === easySteps.length - 1 ? "easyFinish" : "easyNext");
+  if (focus) {
+    const target = done ? $("easy-reset") : easySteps[easyStep].querySelector("h3");
+    target.focus();
+  }
+}
+
+function goToEasyStep(step) {
+  mountEasyTool(null);
+  easyStep = Math.max(0, Math.min(easySteps.length, step));
+  if (easyStep === 1) loadEasyCandidates();
+  try {
+    sessionStorage.setItem("recorderHistory.easyStep", String(easyStep));
+  } catch {
+    // Navigation works without session storage.
+  }
+  renderEasyMode(true);
+}
+
+$("easy-back").addEventListener("click", () => goToEasyStep(easyStep - 1));
+$("easy-next").addEventListener("click", () => goToEasyStep(easyStep + 1));
+$("easy-reset").addEventListener("click", () => goToEasyStep(0));
+for (const button of document.querySelectorAll("[data-easy-tab]")) {
+  button.addEventListener("click", () => {
+    mountEasyTool(button.dataset.easyTab);
+    $("easy-tool").scrollIntoView({ block: "start" });
+  });
+}
+
 for (const button of document.querySelectorAll("[data-icon]")) setButtonIcon(button, button.dataset.icon);
 const detectedLanguage = homeAssistantLanguage();
 $("language-picker").hidden = Boolean(detectedLanguage);
@@ -2407,4 +2552,4 @@ updateEntityHistory();
 if (!enteredEntity) refreshHistory();
 refreshActive();
 setInterval(refreshActive, 2000);
-setInterval(() => { if (currentTab === "schedules" && !scheduleBusy) loadSchedules(); }, 10_000);
+setInterval(() => { if (isTab("schedules") && !scheduleBusy) loadSchedules(); }, 10_000);
