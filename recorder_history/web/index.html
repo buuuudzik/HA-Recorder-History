@@ -510,6 +510,16 @@
           </div>
         </form>
     </dialog>
+    <dialog id="action-confirm" aria-labelledby="action-confirm-title" aria-describedby="action-confirm-message">
+      <form method="dialog">
+        <h2 id="action-confirm-title" data-i18n="confirmAction">Confirm action</h2>
+        <p id="action-confirm-message"></p>
+        <div class="actions">
+          <button value="cancel" autofocus data-i18n="cancel">Cancel</button>
+          <button id="action-confirm-submit" value="confirm" data-i18n="confirmActionButton">Confirm</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="confirm">
       <form method="dialog">
         <h2 data-i18n="confirmDelete">Confirm deletion</h2>

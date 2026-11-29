@@ -345,8 +345,13 @@ class Handler(BaseHTTPRequestHandler):
             except DatabaseError as error:
                 self.send_json(503, {"error": "databaseError", "detail": str(error)})
         elif path == "/api/active":
-            job = self.server.get_active()
-            self.send_json(200, {"active": job.snapshot() if job else None})
+            try:
+                with self.server.lock:
+                    job = self.server.get_active()
+                    counts = self.server.schedules.queued_by_entity()
+                self.send_json(200, {"active": job.snapshot() if job else None, "scheduled_queue": counts})
+            except sqlite3.Error:
+                self.send_json(503, {"error": "historyError"})
         elif path == "/api/inventory":
             self.inventory_result(url.query)
         elif path == "/api/inventory/extrema":

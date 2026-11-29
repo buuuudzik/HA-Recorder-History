@@ -258,6 +258,15 @@ class Schedules:
                  "priority": bool(row["priority"]), "all_history": bool(row["all_history"]), "current_year": bool(row["current_year"])}
                 for row in self.queue_rows()]
 
+    def queued_by_entity(self):
+        with self.history.connect() as db:
+            rows = db.execute("""
+                SELECT json_extract(s.definition, '$.scope.entities') AS entity, COUNT(*) AS count
+                FROM cleanup_queue q JOIN cleanup_schedules s ON s.id = q.schedule_id
+                GROUP BY entity
+            """)
+            return {row["entity"]: row["count"] for row in rows}
+
     def update_queue(self, identifier, action):
         if type(identifier) is not int or identifier <= 0 or identifier > 2**53 - 1:
             raise RequestError("scheduleQueueMissing")

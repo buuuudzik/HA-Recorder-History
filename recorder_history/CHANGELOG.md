@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.15
+
+- Use in-app confirmation dialogs and show queued and running schedule progress in the entity inventory.
+
 ## 0.10.14
 
 - Use the same run-mode menu in the schedule list, inventory, and Guide.

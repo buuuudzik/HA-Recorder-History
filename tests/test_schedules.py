@@ -138,6 +138,7 @@ class ScheduleTest(unittest.TestCase):
                     self.assertEqual(server.schedules.get(identifier), saved)
                     queue = server.schedules.queue()
                     self.assertEqual(len(queue), 1)
+                    self.assertEqual(server.schedules.queued_by_entity(), {"sensor.test": 1})
                     launch.assert_not_called()
 
                     self.assertEqual(server.schedule_action({"action": "resume_all"}), {"paused": False})

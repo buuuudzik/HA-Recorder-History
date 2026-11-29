@@ -163,6 +163,19 @@ function setStatus(key, values) {
   showStatus();
 }
 
+function confirmAction(message, danger = false) {
+  const dialog = $("action-confirm");
+  if (dialog.open) return Promise.resolve(false);
+  $("action-confirm-message").textContent = message;
+  $("action-confirm-submit").classList.toggle("danger", danger);
+  dialog.returnValue = "cancel";
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
+    // Close requests from Escape keep the cancel button as the default action.
+    dialog.showModal();
+  });
+}
+
 function showError(error) {
   setStatus(error.message, { detail: error.cause });
 }
@@ -927,7 +940,7 @@ $("direct-cleanup").addEventListener("click", async () => {
     setStatus("entitiesRequired");
     return;
   }
-  if (!window.confirm(t("directConfirm"))) return;
+  if (!await confirmAction(t("directConfirm"), true)) return;
   invalidate();
   setBusy(true);
   try {
@@ -1057,6 +1070,7 @@ function localDate(timestamp) {
 let liveSampleKey;
 
 function renderActive() {
+  updateInventoryScheduleStatus();
   $("schedule-test-draft").disabled = draftTestRunning || Boolean(active) || scheduleBusy;
   const analysisActive = active && !["inventory", "repack"].includes(active.operation);
   $("active-section").hidden = !activeError && !analysisActive && !pendingCleanup;
@@ -1131,7 +1145,9 @@ async function refreshActive() {
   refreshingActive = true;
   try {
     const previous = active;
-    ({ active } = await jsonResponse(await fetch("./api/active")));
+    const status = await jsonResponse(await fetch("./api/active"));
+    active = status.active;
+    scheduledByEntity = status.scheduled_queue ?? {};
     if (previous?.id !== active?.id) {
       refreshHistory();
       if (isTab("schedules")) loadSchedules();
@@ -1388,8 +1404,8 @@ $("toggle-history-filter").addEventListener("click", () => {
 
 let historyClearRevision = 0;
 $("clear-history").addEventListener("click", async (event) => {
-  if (!window.confirm(t("clearHistoryConfirm"))) return;
   const button = event.currentTarget;
+  if (!await confirmAction(t("clearHistoryConfirm"), true)) return;
   button.disabled = true;
   try {
     await postJson("./api/history/clear", { confirmed: true });
@@ -1584,8 +1600,10 @@ function scheduleRunModes(schedule) {
   return modes;
 }
 
-function runScheduleMode(schedule, mode) {
-  if (!scheduleBusy && window.confirm(mode.confirm)) return scheduleAction({ action: mode.action, id: schedule.id });
+async function runScheduleMode(schedule, mode) {
+  if (scheduleBusy || !await confirmAction(mode.confirm, true) || scheduleBusy) return false;
+  await scheduleAction({ action: mode.action, id: schedule.id });
+  return true;
 }
 
 function scheduleCalendar(linked, action) {
@@ -1599,9 +1617,7 @@ function scheduleRunButton(schedule, feedbackId) {
   const modes = scheduleRunModes(schedule);
   const run = async (mode) => {
     const feedback = feedbackId ? $(feedbackId) : null;
-    const request = runScheduleMode(schedule, mode);
-    if (!request) return;
-    await request;
+    if (!await runScheduleMode(schedule, mode)) return;
     if (feedback) {
       feedback.hidden = !scheduleStatus;
       if (scheduleStatus) feedback.textContent = t(scheduleStatus.key, scheduleStatus.values);
@@ -1688,6 +1704,38 @@ document.addEventListener("keydown", (event) => {
 window.addEventListener("resize", closeExtrema);
 window.addEventListener("scroll", closeExtrema, true);
 
+function updateInventoryScheduleStatus() {
+  const runningEntity = active?.schedule_id && active.applying ? active.schedule_scope?.entities : undefined;
+  for (const status of $("inventory-table").querySelectorAll("[data-schedule-status-entity]")) {
+    const entity = status.dataset.scheduleStatusEntity;
+    const queued = Object.hasOwn(scheduledByEntity, entity) ? scheduledByEntity[entity] : 0;
+    const running = entity === runningEntity;
+    const cleanup = running ? active.cleanup_progress : undefined;
+    const stage = running ? active.cancelling ? "jobCancelling" : active.stage : "";
+    const key = JSON.stringify([queued, stage, cleanup?.deleted, cleanup?.total, language]);
+    if (status.dataset.renderedStatus === key) continue;
+    status.dataset.renderedStatus = key;
+    status.hidden = !queued && !running;
+    status.replaceChildren();
+    const badges = document.createElement("span");
+    badges.className = "inventory-schedule-badges";
+    if (running) badges.append(runningBadge());
+    if (queued) badges.append(queueBadge(t("scheduleQueuedCount", { count: queued })));
+    status.append(badges);
+    if (cleanup?.total > 0) {
+      const remaining = Math.max(0, cleanup.total - cleanup.deleted);
+      const label = t("scheduleRemaining", { count: num.format(remaining) });
+      const bar = document.createElement("progress");
+      bar.max = cleanup.total;
+      bar.value = cleanup.deleted;
+      bar.setAttribute("aria-label", label);
+      status.append(bar, textElement("small", label));
+    } else if (running && stage) {
+      status.append(textElement("small", t(stage)));
+    }
+  }
+}
+
 function renderInventory() {
   sizePalette.close();
   runPalette.close();
@@ -1716,6 +1764,11 @@ function renderInventory() {
         extrema.classList.add("inventory-extrema-button");
         entity.append(extrema);
       }
+      const scheduleStatus = document.createElement("div");
+      scheduleStatus.className = "inventory-schedule-status";
+      scheduleStatus.dataset.scheduleStatusEntity = row.entity;
+      scheduleStatus.hidden = true;
+      entity.append(scheduleStatus);
       const linked = schedules.filter((item) => item.scope.entities === row.entity);
       for (const item of linked) {
         const caption = textElement("small", scheduleDisplayName(item.name, item.scope));
@@ -1733,6 +1786,7 @@ function renderInventory() {
   } else if (inventory?.total && !inventoryError && !inventoryLoadError && !inventorySummary) {
     $("inventory-status").textContent = t("inventoryNoResults");
   }
+  updateInventoryScheduleStatus();
   renderInventoryProgress();
   updateInventoryControls();
 }
@@ -2199,8 +2253,8 @@ async function drawDiskHistory(easy = false) {
 }
 
 $("clear-measurements").addEventListener("click", async (event) => {
-  if (!window.confirm(t("clearMeasurementsConfirm"))) return;
   const button = event.currentTarget;
+  if (!await confirmAction(t("clearMeasurementsConfirm"), true)) return;
   const status = $("clear-measurements-status");
   button.disabled = true;
   status.hidden = true;
@@ -2231,7 +2285,7 @@ function maintenanceResult(result) {
 }
 
 $("repack-sequence").addEventListener("click", async () => {
-  if ($("repack-sequence").disabled || !window.confirm(t("maintenanceSequenceConfirm"))) return;
+  if ($("repack-sequence").disabled || !await confirmAction(t("maintenanceSequenceConfirm"))) return;
   $("repack-confirmed").checked = false;
   $("repack-override").checked = false;
   repackFeedback = { key: "repackChecking" };
@@ -2268,7 +2322,7 @@ $("repack-form").addEventListener("submit", async (event) => {
   const days = $("repack-days").value;
   const table = $("repack-target").value;
   const override = !repackCheck?.ready && $("repack-override").checked;
-  if (override && !window.confirm(t("repackOverrideConfirm"))) return;
+  if (override && !await confirmAction(t("repackOverrideConfirm"), true)) return;
   $("repack-confirmed").checked = false;
   $("repack-override").checked = false;
   repackFeedback = { key: "repackChecking" };
@@ -2291,6 +2345,7 @@ $("repack-form").addEventListener("submit", async (event) => {
 
 let schedules = [];
 let scheduleQueue = [];
+let scheduledByEntity = {};
 let editingSchedule;
 let duplicatingSchedule = false;
 let scheduleBusy = false;
@@ -2466,8 +2521,8 @@ function renderScheduleQueue() {
         entry.priority ? "scheduleQueueNormalize" : "scheduleQueuePrioritize",
         () => scheduleAction({ action: entry.priority ? "queue_normal" : "queue_prioritize", queue_id: entry.id }));
       prioritize.disabled = scheduleBusy;
-      const remove = iconButton("trash", "scheduleQueueRemove", () => {
-        if (window.confirm(t("scheduleQueueRemoveConfirm", { name: label }))) {
+      const remove = iconButton("trash", "scheduleQueueRemove", async () => {
+        if (await confirmAction(t("scheduleQueueRemoveConfirm", { name: label }))) {
           scheduleAction({ action: "queue_remove", queue_id: entry.id });
         }
       }, true);
@@ -2601,14 +2656,14 @@ function renderScheduleList() {
         add("cancelJob", () => scheduleAction({ action: "cancel", id: item.id }));
       }
       if (item.queued) {
-        add("scheduleClearQueue", () => {
-          if (window.confirm(t("scheduleClearConfirm", { count: item.queued }))) {
+        add("scheduleClearQueue", async () => {
+          if (await confirmAction(t("scheduleClearConfirm", { count: item.queued }))) {
             scheduleAction({ action: "clear", id: item.id });
           }
         });
       }
-      add("scheduleDelete", () => {
-        if (window.confirm(t("scheduleDeleteConfirm"))) scheduleAction({ action: "delete", id: item.id });
+      add("scheduleDelete", async () => {
+        if (await confirmAction(t("scheduleDeleteConfirm"), true)) scheduleAction({ action: "delete", id: item.id });
       });
       const recurrence = document.createElement("div");
       const ruleLabel = (rule) => {
@@ -2777,10 +2832,10 @@ $("schedule-operation").addEventListener("change", () => {
   renderSchedules();
 });
 for (const [id, full] of [["schedule-limited-choice", false], ["schedule-full-choice", true]]) {
-  $(id).addEventListener("click", () => {
+  $(id).addEventListener("click", async () => {
     const scope = $("schedule-all-history");
     if (scope.checked === full) return;
-    if (full && !window.confirm(t("scheduleConfirmFullScope"))) return;
+    if (full && !await confirmAction(t("scheduleConfirmFullScope"))) return;
     scope.checked = full;
     renderSchedules(false);
   });
@@ -2868,7 +2923,7 @@ $("schedule-test-draft").addEventListener("click", async () => {
   }
 });
 
-scheduleForm.addEventListener("submit", (event) => {
+scheduleForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const scope = readScheduleScope();
   const { operation, keep_days: days, all_history: allHistory, entities: entity } = scope;
@@ -2877,7 +2932,7 @@ scheduleForm.addEventListener("submit", (event) => {
   const duplicateFrom = duplicatingSchedule ? editingSchedule.id : undefined;
   const sameEntity = duplicatingSchedule && editingSchedule.scope.entities === entity;
   if (sameEntity) { $("schedule-entity").focus(); return; }
-  if (!window.confirm(t(confirmation, { entity }))) return;
+  if (!await confirmAction(t(confirmation, { entity }), allHistory || (operation === "purge" && days === 0))) return;
   scheduleAction({
     action: "save", id: duplicatingSchedule ? undefined : editingSchedule?.id,
     duplicate_from: duplicateFrom,

@@ -581,3 +581,8 @@ dialog::backdrop { background: #06171999; }
 
 #schedule-draft-result { margin-top: .6rem; }
 #schedule-draft-chart { display: block; width: 100%; max-width: 850px; height: auto; }
+
+.inventory-schedule-status { flex: 1 1 100%; display: grid; gap: .22rem; margin: .25rem 0 0; }
+.inventory-schedule-badges { display: flex; flex-wrap: wrap; gap: .3rem; }
+.inventory-schedule-status progress { width: min(100%, 12rem); height: .55rem; accent-color: var(--accent); }
+#action-confirm-message { white-space: pre-line; overflow-wrap: anywhere; }
