@@ -110,14 +110,9 @@ class Schedules:
             raise RequestError("scheduleMissing")
         return self.decode(row)
 
-    def save(self, payload):
-        name = payload.get("name", "")
-        overlap = payload.get("overlap", "coalesce")
-        if overlap not in ("skip", "coalesce", "queue"):
-            raise RequestError("invalidSchedule")
-        rule = payload.get("rule")
-        scope = payload.get("scope")
-        if not isinstance(name, str) or len(name.strip()) > 100 or not isinstance(rule, dict) or not isinstance(scope, dict):
+    @staticmethod
+    def cleanup_scope(scope):
+        if not isinstance(scope, dict):
             raise RequestError("invalidSchedule")
         operation = scope.get("operation")
         if operation not in ("simplify", "purge"):
@@ -125,12 +120,6 @@ class Schedules:
         _, _, entities = parse_scope(scope)
         if len(entities) != 1:
             raise RequestError("scheduleOneEntity")
-        identifier = payload.get("id")
-        existing = self.get(identifier) if identifier else None
-        if "duplicate_from" in payload:
-            if identifier is not None:
-                raise RequestError("invalidSchedule")
-            self.get(payload["duplicate_from"])
         options = {"operation": operation, "entities": entities[0]}
         if type(scope.get("keep_days")) is not int or not 0 <= scope["keep_days"] <= 365000:
             raise RequestError("invalidKeepDays")
@@ -150,6 +139,25 @@ class Schedules:
                     raise RequestError("invalidDelta")
                 options["previous_delta"] = previous_delta
             cleanup_options(operation, options)
+        return options
+
+    def save(self, payload):
+        name = payload.get("name", "")
+        overlap = payload.get("overlap", "coalesce")
+        if overlap not in ("skip", "coalesce", "queue"):
+            raise RequestError("invalidSchedule")
+        rule = payload.get("rule")
+        scope = payload.get("scope")
+        if not isinstance(name, str) or len(name.strip()) > 100 or not isinstance(rule, dict) or not isinstance(scope, dict):
+            raise RequestError("invalidSchedule")
+        options = self.cleanup_scope(scope)
+        operation = options["operation"]
+        identifier = payload.get("id")
+        existing = self.get(identifier) if identifier else None
+        if "duplicate_from" in payload:
+            if identifier is not None:
+                raise RequestError("invalidSchedule")
+            self.get(payload["duplicate_from"])
         current_rule = payload.get("current_rule")
         if current_rule is not None and (operation != "simplify" or not isinstance(current_rule, dict)):
             raise RequestError("invalidSchedule")
@@ -168,10 +176,10 @@ class Schedules:
         definition = {"created": created, "name": name.strip(), "rule": primary, "current_rule": alternate, "scope": options, "overlap": overlap}
         with self.history.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            if existing is None or existing["scope"]["entities"] != entities[0]:
+            if existing is None or existing["scope"]["entities"] != options["entities"]:
                 taken = db.execute("""
                     SELECT 1 FROM cleanup_schedules WHERE json_extract(definition, '$.scope.entities') = ?
-                """, (entities[0],)).fetchone()
+                """, (options["entities"],)).fetchone()
                 if taken:
                     raise RequestError("scheduleEntityTaken")
             db.execute("INSERT OR REPLACE INTO cleanup_schedules VALUES (?, ?, ?, ?)",

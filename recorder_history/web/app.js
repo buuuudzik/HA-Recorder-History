@@ -1057,6 +1057,7 @@ function localDate(timestamp) {
 let liveSampleKey;
 
 function renderActive() {
+  $("schedule-test-draft").disabled = draftTestRunning || Boolean(active) || scheduleBusy;
   const analysisActive = active && !["inventory", "repack"].includes(active.operation);
   $("active-section").hidden = !activeError && !analysisActive && !pendingCleanup;
   $("active-error").textContent = activeError ? t(activeError) : "";
@@ -2295,6 +2296,8 @@ const scheduleForm = $("schedule-form");
 const scheduleDialog = $("schedule-dialog");
 let scheduleEditorError;
 let scheduleEditorTrigger;
+let draftTestRunning = false;
+let scheduleEditorRevision = 0;
 
 const scheduleMeasurementExamples = [
   [/temperature|temperatur|(?:^|_)temp(?:_|$)/, "scheduleTypeTemperature", "°C", [20, 20, 20.2, 20.2, 21.5, 21.5, 21.5, 22]],
@@ -2498,7 +2501,10 @@ function renderSchedules(updateList = true) {
   allHistory.disabled = !simplify || !cleanupAllowed || scheduleBusy;
   $("schedule-days").disabled = !cleanupAllowed || scheduleBusy || (simplify && allHistory.checked);
   $("schedule-days").min = simplify && !allHistory.checked ? "1" : "0";
-  $("schedule-days-field").hidden = simplify && allHistory.checked;
+  const fullScope = simplify && allHistory.checked;
+  $("schedule-limited-choice").setAttribute("aria-pressed", String(!fullScope));
+  $("schedule-full-choice").setAttribute("aria-pressed", String(fullScope));
+  $("schedule-full-hint").hidden = !fullScope;
   for (const field of ["delta", "previous-delta", "state", "protected-values"]) {
     $(`schedule-${field}-field`).hidden = !simplify;
     $(`schedule-${field}`).disabled = !simplify || !cleanupAllowed || scheduleBusy;
@@ -2529,6 +2535,7 @@ function renderSchedules(updateList = true) {
     skip: "scheduleOverlapSkipHint", coalesce: "scheduleOverlapCoalesceHint", queue: "scheduleOverlapQueueHint",
   }[$("schedule-overlap").value]);
   $("schedule-add").disabled = !cleanupAllowed || scheduleBusy;
+  $("schedule-test-draft").disabled = draftTestRunning || Boolean(active) || scheduleBusy;
   const mode = duplicatingSchedule ? "scheduleCopyMode" : "scheduleEditMode";
   $("schedule-edit-title").textContent = editingSchedule ? t(mode, {
     name: scheduleDisplayName(editingSchedule.name, editingSchedule.scope),
@@ -2654,6 +2661,7 @@ function requestScheduleReadings(delay = 0) {
 
 function editSchedule(item, duplicate = false, entity = "") {
   if (!scheduleDialog.open) scheduleEditorTrigger = document.activeElement;
+  $("schedule-draft-result").hidden = true;
   scheduleEditorError = undefined;
   editingSchedule = item;
   duplicatingSchedule = duplicate;
@@ -2762,7 +2770,15 @@ $("schedule-operation").addEventListener("change", () => {
   }
   renderSchedules();
 });
-$("schedule-all-history").addEventListener("change", renderSchedules);
+for (const [id, full] of [["schedule-limited-choice", false], ["schedule-full-choice", true]]) {
+  $(id).addEventListener("click", () => {
+    const scope = $("schedule-all-history");
+    if (scope.checked === full) return;
+    if (full && !window.confirm(t("scheduleConfirmFullScope"))) return;
+    scope.checked = full;
+    renderSchedules(false);
+  });
+}
 $("schedule-entity").addEventListener("input", () => requestScheduleReadings(350));
 $("schedule-refresh-readings").addEventListener("click", () => requestScheduleReadings());
 for (const field of ["schedule-entity", "schedule-days", "schedule-delta", "schedule-previous-delta", "schedule-state", "schedule-protected-values"]) {
@@ -2785,6 +2801,7 @@ scheduleDialog.addEventListener("cancel", (event) => {
   if (scheduleBusy) event.preventDefault();
 });
 scheduleDialog.addEventListener("close", () => {
+  scheduleEditorRevision++;
   clearTimeout(scheduleReadingTimer);
   scheduleReadingRequest?.abort();
   editingSchedule = undefined;
@@ -2794,13 +2811,63 @@ scheduleDialog.addEventListener("close", () => {
   if (scheduleEditorTrigger?.isConnected) scheduleEditorTrigger.focus({ preventScroll: true });
   else if (isTab("schedules")) $("schedule-add").focus({ preventScroll: true });
 });
+function readScheduleScope() {
+  const operation = $("schedule-operation").value;
+  const allHistory = operation === "simplify" && $("schedule-all-history").checked;
+  const days = $("schedule-days").valueAsNumber;
+  return {
+    entities: $("schedule-entity").value.trim(), operation, all_history: allHistory,
+    keep_days: allHistory && (!Number.isInteger(days) || days < 0 || days > 365000) ? 30 : days,
+    delta: $("schedule-delta").value.trim().replace(",", "."),
+    previous_delta: $("schedule-previous-delta").value.trim().replace(",", "."),
+    extra_states: enteredStates("schedule-state"), protected_values: $("schedule-protected-values").value,
+  };
+}
+
+$("schedule-test-draft").addEventListener("click", async () => {
+  if (draftTestRunning || active || scheduleBusy || !$("schedule-entity").reportValidity()
+      || !$("schedule-days").reportValidity()) return;
+  const revision = scheduleEditorRevision;
+  const scope = readScheduleScope();
+  const resultPanel = $("schedule-draft-result");
+  const status = $("schedule-draft-status");
+  const chart = $("schedule-draft-chart");
+  resultPanel.hidden = false;
+  chart.hidden = true;
+  status.textContent = t("scheduleTestStarted");
+  resultPanel.scrollIntoView({ block: "nearest" });
+  draftTestRunning = true;
+  renderSchedules(false);
+  try {
+    const { job } = await postJson("./api/schedules", { action: "test_draft", scope,
+      timezone: editingSchedule?.rule.timezone ?? timezone });
+    refreshActive();
+    const result = await waitForJob(job);
+    if (revision !== scheduleEditorRevision) return;
+    const delta = scope.operation === "simplify"
+      ? [scope.delta, scope.previous_delta].filter(Boolean).join(" / ") : "";
+    status.textContent = [delta && `Δ ${delta}`, t("scheduleDraftOutcome", {
+      entries: result.entries, candidates: result.candidates,
+    })].filter(Boolean).join(" · ");
+    const points = chartPoints(result.sample ?? []);
+    chart.hidden = !points.some((point) => point.value !== null);
+    if (!chart.hidden) chartSample(chart, points, true);
+  } catch (error) {
+    if (revision === scheduleEditorRevision) status.textContent = t(error.message, { detail: error.cause });
+  } finally {
+    draftTestRunning = false;
+    refreshActive();
+    refreshHistory();
+    renderSchedules(false);
+  }
+});
+
 scheduleForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const operation = $("schedule-operation").value;
-  const days = $("schedule-days").valueAsNumber;
-  const allHistory = operation === "simplify" && $("schedule-all-history").checked;
-  const confirmation = operation === "purge" && days === 0 ? "scheduleSavePurgeAllConfirm" : "scheduleSaveConfirm";
-  const entity = $("schedule-entity").value.trim();
+  const scope = readScheduleScope();
+  const { operation, keep_days: days, all_history: allHistory, entities: entity } = scope;
+  const confirmation = allHistory ? "scheduleSaveFullScope"
+    : operation === "purge" && days === 0 ? "scheduleSavePurgeAllConfirm" : "scheduleSaveConfirm";
   const duplicateFrom = duplicatingSchedule ? editingSchedule.id : undefined;
   const sameEntity = duplicatingSchedule && editingSchedule.scope.entities === entity;
   if (sameEntity) { $("schedule-entity").focus(); return; }
@@ -2809,10 +2876,7 @@ scheduleForm.addEventListener("submit", (event) => {
     action: "save", id: duplicatingSchedule ? undefined : editingSchedule?.id,
     duplicate_from: duplicateFrom,
     name: $("schedule-name").value, overlap: $("schedule-overlap").value,
-    scope: { entities: entity, operation, all_history: allHistory,
-      keep_days: allHistory && (!Number.isInteger(days) || days < 0 || days > 365000) ? 30 : days, delta: $("schedule-delta").value.trim().replace(",", "."),
-      previous_delta: $("schedule-previous-delta").value.trim().replace(",", "."),
-      extra_states: enteredStates("schedule-state"), protected_values: $("schedule-protected-values").value },
+    scope,
     current_rule: operation === "simplify" && $("schedule-current-mode").checked ? {
       repeat: $("schedule-current-repeat").value, time: $("schedule-current-time").value,
       date: $("schedule-current-date").value, weekday: Number($("schedule-current-weekday").value),

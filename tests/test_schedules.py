@@ -185,6 +185,16 @@ class ScheduleTest(unittest.TestCase):
                 self.assertFalse(server.history.get(job)["applying"])
                 self.assertEqual(server.schedules.get(test_schedule["id"])["due"], test_schedule["due"])
                 self.assertEqual(server.previews.plan[0], preview["token"])
+                draft = server.schedule_action({"action": "test_draft", "scope": {**scope, "all_history": True,
+                                                "delta": "10"}, "timezone": "Europe/Warsaw"})
+                result = server.jobs[draft["job"]][1].result(timeout=5)
+                self.assertGreater(result["candidates"], tested["candidates"])
+                self.assertNotIn("token", result)
+                self.assertEqual(server.schedules.get(identifier)["scope"]["delta"], "0.1")
+                self.assertEqual(server.previews.plan[0], preview["token"])
+                with server.backend.transaction(write=False) as db:
+                    rows, _ = db.execute("SELECT COUNT(*) AS total FROM states")
+                self.assertEqual(rows[0]["total"], 10)
                 server.schedule_action({"action": "save", "id": identifier, "name": "Temperature",
                                         "scope": scope, "rule": schedule["rule"]})
                 server.schedule_action({"action": "pause", "id": identifier})

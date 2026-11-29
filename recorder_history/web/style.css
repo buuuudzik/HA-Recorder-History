@@ -572,3 +572,12 @@ dialog::backdrop { background: #06171999; }
 .schedule-global p { flex: 1 1 18rem; margin: 0; }
 .schedule-global button { display: inline-flex; align-items: center; gap: .35rem; margin: 0; }
 .schedule-global-paused { background: var(--large-soft); color: var(--large-ink); }
+
+#schedule-full-choice[aria-pressed="true"] {
+  background: var(--large-soft);
+  color: var(--large-ink);
+}
+#schedule-full-hint { color: var(--large-ink); margin: .3rem 0 0; }
+
+#schedule-draft-result { margin-top: .6rem; }
+#schedule-draft-chart { display: block; width: 100%; max-width: 850px; height: auto; }

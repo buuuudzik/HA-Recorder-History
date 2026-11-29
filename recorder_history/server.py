@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import time
 from datetime import datetime
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from concurrent.futures import ThreadPoolExecutor, wait
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -61,7 +61,7 @@ class Server(ThreadingHTTPServer):
 
     def launch_schedule(self, schedule, queue_id=None, all_history=False, current_year=False, preview=False):
         payload = {**schedule["scope"], "direct": not preview, "schedule_name": schedule["name"],
-                   "schedule_id": schedule["id"]}
+                   "schedule_id": schedule.get("id"), "schedule_preview": preview}
         days = payload.get("keep_days", 0)
         use_all = payload.pop("all_history", False) or all_history
         if use_all and payload["operation"] != "simplify":
@@ -118,6 +118,17 @@ class Server(ThreadingHTTPServer):
                 if not self.cleanup:
                     raise RequestError("cleanupForbidden")
                 return {"schedule": self.schedules.save(payload)}
+            if action == "test_draft":
+                scope = self.schedules.cleanup_scope(payload.get("scope"))
+                zone = payload.get("timezone")
+                try:
+                    if not isinstance(zone, str):
+                        raise ValueError
+                    ZoneInfo(zone)
+                except (ValueError, ZoneInfoNotFoundError):
+                    raise RequestError("invalidSchedule") from None
+                draft = {"scope": scope, "rule": {"timezone": zone}, "name": ""}
+                return {"job": self.launch_schedule(draft, preview=True)}
             schedule = self.schedules.get(payload.get("id"))
             current_year = action in ("run_current", "test_current")
             if current_year and schedule["scope"]["operation"] != "simplify":
@@ -222,7 +233,7 @@ class Server(ThreadingHTTPServer):
             elif job.operation == "repack":
                 result = self.repack.run(payload, job)
             else:
-                schedule_test = job.schedule_id is not None and not job.applying
+                schedule_test = payload.get("schedule_preview") is True and not job.applying
                 result = run(self.backend, payload, self.secret, self.cleanup and not schedule_test,
                              job, None if schedule_test else self.previews)
                 if schedule_test:
@@ -520,6 +531,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 payload.pop("schedule_name", None)
                 payload.pop("schedule_id", None)
+                payload.pop("schedule_preview", None)
                 payload.pop("all_history", None)
                 response = {"job": self.server.submit(payload)}
         except RequestError as error:

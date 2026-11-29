@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.12
+
+- Make schedule retention choices explicit and confirm changes to whole-history deduplication.
+- Preview unsaved schedule settings against Recorder history directly in the editor.
+
 ## 0.10.11
 
 - Add separate controls to clear saved entity measurements and operation history.
