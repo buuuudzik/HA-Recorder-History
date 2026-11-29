@@ -7,6 +7,7 @@ const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 let language;
 let num;
 let pct;
+let compactSize;
 const iconPaths = {
   calendarPlus: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M9 15h6 M12 12v6",
   calendarCheck: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 15l3 3 5-5",
@@ -129,6 +130,7 @@ function applyLanguage(selected) {
   $("language").value = language;
   num = new Intl.NumberFormat(language);
   pct = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
+  compactSize = new Intl.NumberFormat(language, { maximumFractionDigits: 0 });
   for (const element of document.querySelectorAll("[data-i18n]")) {
     element.textContent = t(element.dataset.i18n);
   }
@@ -165,14 +167,14 @@ function showError(error) {
   setStatus(error.message, { detail: error.cause });
 }
 
-function bytes(value) {
+function bytes(value, formatter = pct) {
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024;
     unit++;
   }
-  return `${pct.format(value)} ${units[unit]}`;
+  return `${formatter.format(value)} ${units[unit]}`;
 }
 
 function showOperation() {
@@ -1698,8 +1700,9 @@ function renderInventory() {
       actions.append(calendar, scan);
       if (linked.length === 1 && cleanupAllowed) actions.append(inventoryRunSchedule(linked[0]));
       actions.append(inventorySizePicker(row));
-      return [entity, row.entries == null ? "—" : num.format(row.entries),
-        row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
+      return [entity, row.entries == null ? "—" : compactEntryLabel(row.entries),
+        row.logical_bytes == null ? "—" : compactValue(bytes(row.logical_bytes, compactSize), `${num.format(row.logical_bytes)} B`),
+        row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
         row.measured == null ? t("inventoryPending") : localDate(row.measured), actions];
     }));
   } else if (inventory?.total && !inventoryError && !inventoryLoadError && !inventorySummary) {
@@ -2789,6 +2792,21 @@ function shortEntryCount(count) {
   return `${count > Math.round(floor * unit) ? ">" : ""}${num.format(floor)}${suffix}`;
 }
 
+function compactValue(short, exact) {
+  const wrapper = document.createElement("span");
+  const visible = textElement("span", short);
+  visible.title = exact;
+  visible.setAttribute("aria-hidden", "true");
+  const accessible = textElement("span", exact);
+  accessible.className = "visually-hidden";
+  wrapper.append(visible, accessible);
+  return wrapper;
+}
+
+function compactEntryLabel(count) {
+  return compactValue(shortEntryCount(count), t("easyEntryCount", { count: num.format(count) }));
+}
+
 function renderEasyCandidates() {
   const container = $("easy-candidates");
   if (!easyCandidates) {
@@ -2813,13 +2831,7 @@ function renderEasyCandidates() {
     entity.title = row.entity;
     const measurement = textElement("small", bytes(row.stored_bytes));
     if (Number.isSafeInteger(row.entries) && row.entries >= 0) {
-      const exact = t("easyEntryCount", { count: num.format(row.entries) });
-      const count = textElement("span", shortEntryCount(row.entries));
-      count.title = exact;
-      count.setAttribute("aria-hidden", "true");
-      const accessibleCount = textElement("span", exact);
-      accessibleCount.className = "visually-hidden";
-      measurement.append(" · ", count, accessibleCount);
+      measurement.append(" · ", compactEntryLabel(row.entries));
     }
     const linked = schedules.filter((schedule) => schedule.scope.entities === row.entity);
     const actions = document.createElement("div");

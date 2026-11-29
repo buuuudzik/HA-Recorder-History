@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.8
+
+- Use compact entry counts and rounded logical sizes in the entity inventory.
+
 ## 0.10.7
 
 - Add a persistent global pause for schedules and queued runs.
