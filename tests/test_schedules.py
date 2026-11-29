@@ -38,7 +38,8 @@ class ScheduleTest(unittest.TestCase):
             store = Schedules(history)
             scope = {"operation": "simplify", "entities": "sensor.test", "keep_days": 1, "delta": "0.1"}
             rule = {"repeat": "daily", "timezone": "Europe/Warsaw", "time": "03:00"}
-            entries = {policy: store.save({"name": policy, "scope": scope, "rule": rule, "overlap": policy})
+            entries = {policy: store.save({"name": policy, "scope": {**scope, "entities": f"sensor.{policy}"},
+                                          "rule": rule, "overlap": policy})
                        for policy in ("skip", "coalesce", "queue")}
             now = time.time()
             with history.connect() as db:
@@ -73,7 +74,21 @@ class ScheduleTest(unittest.TestCase):
             store.enable(entries["queue"], False)
             self.assertIsNone(store.head())
 
-    def test_duplicate_schedule_requires_confirmation_for_same_entity(self):
+    def test_full_and_current_year_rules_queue_independently(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Schedules(History(Path(directory) / "app.sqlite3"))
+            zone = ZoneInfo("Europe/Warsaw")
+            before = datetime(2026, 11, 29, 1, tzinfo=zone).timestamp()
+            due = datetime(2026, 11, 29, 3, tzinfo=zone).timestamp()
+            rule = {"repeat": "daily", "timezone": zone.key, "time": "03:00"}
+            with patch("schedules.time.time", return_value=before):
+                store.save({"scope": {"operation": "simplify", "entities": "sensor.test",
+                                      "keep_days": 0, "delta": "0.5", "previous_delta": "1"},
+                            "rule": rule, "current_rule": rule, "overlap": "skip"})
+            store.collect_due(due, None)
+            self.assertEqual([item["current_year"] for item in store.queue()], [False, True])
+
+    def test_schedule_is_unique_per_entity(self):
         with tempfile.TemporaryDirectory() as directory:
             store = Schedules(History(Path(directory) / "app.sqlite3"))
             scope = {"operation": "simplify", "entities": "sensor.test", "keep_days": 30, "delta": "0.5"}
@@ -81,14 +96,14 @@ class ScheduleTest(unittest.TestCase):
             original = store.save({"scope": scope, "rule": rule, "overlap": "queue", "name": "Original"})
             payload = {"duplicate_from": original["id"], "scope": {**scope, "entities": " sensor.test "},
                        "rule": rule, "overlap": "queue"}
-            with self.assertRaisesRegex(RequestError, "scheduleDuplicateRequiresConfirmation"):
+            with self.assertRaisesRegex(RequestError, "scheduleEntityTaken"):
                 store.save(payload)
             with self.assertRaisesRegex(RequestError, "invalidSchedule"):
                 store.save({**payload, "id": original["id"], "confirm_same_entity": True})
-            same = store.save({**payload, "confirm_same_entity": True})
+            with self.assertRaisesRegex(RequestError, "scheduleEntityTaken"):
+                store.save({**payload, "confirm_same_entity": True})
             other = store.save({**payload, "scope": {**scope, "entities": "sensor.other"}})
-            self.assertEqual(len({original["id"], same["id"], other["id"]}), 3)
-            self.assertEqual(same["scope"], original["scope"])
+            self.assertNotEqual(original["id"], other["id"])
             self.assertEqual(other["scope"]["entities"], "sensor.other")
             self.assertEqual(other["rule"], original["rule"])
             self.assertEqual(other["overlap"], original["overlap"])
@@ -123,7 +138,7 @@ class ScheduleTest(unittest.TestCase):
                 self.assertEqual(measurement["entries"], 9)
                 self.assertGreater(measurement["stored_bytes"], 0)
                 self.assertGreater(measurement["measured"], 0)
-                test_schedule = server.schedule_action({"action": "save", "scope": {**scope, "all_history": True},
+                test_schedule = server.schedule_action({"action": "save", "id": identifier, "scope": {**scope, "all_history": True},
                                                         "rule": schedule["rule"]})["schedule"]
                 job = server.schedule_action({"action": "test", "id": test_schedule["id"]})["job"]
                 tested = server.jobs[job][1].result(timeout=5)
@@ -132,7 +147,8 @@ class ScheduleTest(unittest.TestCase):
                 self.assertFalse(server.history.get(job)["applying"])
                 self.assertEqual(server.schedules.get(test_schedule["id"])["due"], test_schedule["due"])
                 self.assertEqual(server.previews.plan[0], preview["token"])
-                server.schedule_action({"action": "delete", "id": test_schedule["id"]})
+                server.schedule_action({"action": "save", "id": identifier, "name": "Temperature",
+                                        "scope": scope, "rule": schedule["rule"]})
                 server.schedule_action({"action": "pause", "id": identifier})
                 self.assertFalse(server.schedules.get(identifier)["enabled"])
                 server.schedule_action({"action": "resume", "id": identifier})
@@ -190,7 +206,7 @@ class ScheduleTest(unittest.TestCase):
                 server.jobs[job][1].result(timeout=5)
                 self.assertTrue(server.history.get(job)["scope"]["all_history"])
 
-                purge_scope = {"operation": "purge", "entities": "sensor.test", "keep_days": 1}
+                purge_scope = {"operation": "purge", "entities": "sensor.other", "keep_days": 1}
                 purge_schedule = server.schedule_action({"action": "save", "name": "Purge",
                     "scope": purge_scope, "rule": rule})["schedule"]
                 with self.assertRaisesRegex(RequestError, "scheduleAllSimplifyOnly"):

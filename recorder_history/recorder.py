@@ -318,6 +318,19 @@ def cleanup_options(operation, data):
 
 def scan(db, operation, data, conditions, params, entities, backend, candidates, control):
     delta, targets, sample_size, (protected_numbers, protected_text) = cleanup_options(operation, data)
+    previous_delta = data.get("previous_delta")
+    year_start = data.get("year_start")
+    if previous_delta is not None:
+        previous_delta = number(previous_delta) if isinstance(previous_delta, str) else None
+        if previous_delta is None or previous_delta < 0 or type(year_start) not in (float, int) or not 0 < year_start < 253402300799:
+            raise RequestError("invalidDelta")
+
+    def period(row):
+        if previous_delta is None:
+            return 1
+        if row["ts"] is None:
+            return 0
+        return 1 if row["ts"] < year_start else 2
 
     @lru_cache(maxsize=1024)
     def protected_state(value):
@@ -362,6 +375,10 @@ def scan(db, operation, data, conditions, params, entities, backend, candidates,
                     control.check()
                 following = next(rows, None)
                 total += 1
+                row_period = period(row)
+                if previous is not None and period(previous) != row_period:
+                    anchor = previous = None
+                has_following = following is not None and period(following) == row_period
                 candidate = False
                 state_match = row["state"] in targets
                 if operation == "simplify" and row["state"] is not None:
@@ -375,11 +392,12 @@ def scan(db, operation, data, conditions, params, entities, backend, candidates,
                     state_match = False
                 if row["id"] not in protected:
                     if keep_value:
-                        candidate = following is not None and previous is not None and equivalent(row, previous, 0)
+                        candidate = has_following and previous is not None and equivalent(row, previous, 0)
                     elif state_match or operation == "remove":
                         candidate = state_match
-                    elif following is not None and anchor is not None:
-                        candidate = equivalent(row, anchor, delta)
+                    elif has_following and anchor is not None and row_period:
+                        effective_delta = previous_delta if previous_delta is not None and row_period == 1 else delta
+                        candidate = equivalent(row, anchor, effective_delta)
                 if candidate:
                     count += 1
                     estimated += row["bytes"]
@@ -572,8 +590,16 @@ def run(backend, data, secret, cleanup_enabled, control=None, previews=None):
                 return report(db, conditions, params, entities, backend.byte_cast)
     if operation not in ("simplify", "remove"):
         raise RequestError("invalidOperation")
+    if operation == "simplify" and data.get("current_year") is True:
+        year_start, year_end = data.get("year_start"), data.get("year_end")
+        if (type(year_start) not in (int, float) or type(year_end) not in (int, float)
+                or not 0 < year_start < year_end <= 253402300799):
+            raise RequestError("invalidRange")
+        conditions.extend(("s.last_updated_ts >= ?", "s.last_updated_ts < ?"))
+        params.extend((year_start, year_end))
     scope = (backend.identity(), operation, entities, conditions, params, data.get("delta"),
-             tuple(sorted(states_to_remove(data, operation))), data.get("protected_values", "0"))
+             tuple(sorted(states_to_remove(data, operation))), data.get("protected_values", "0"),
+             data.get("previous_delta"), data.get("year_start"))
     if apply:
         if previews is None:
             raise RequestError("cleanupPreviewExpired")

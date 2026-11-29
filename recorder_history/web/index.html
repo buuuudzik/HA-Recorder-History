@@ -30,24 +30,24 @@
       </div>
     </header>
     <div class="dashboard-tabs" role="tablist" data-aria-label="sectionNavigation">
-      <button id="tab-analysis" role="tab" type="button" aria-selected="true" aria-controls="panel-analysis"
-        data-i18n="analysisTab">Analysis</button>
-      <button id="tab-summary" role="tab" type="button" aria-selected="false" aria-controls="panel-summary"
-        tabindex="-1" data-i18n="summaryTitle">Database summary</button>
+      <button id="tab-easy" role="tab" type="button" aria-selected="true" aria-controls="panel-easy"
+        data-i18n="easyMode">Easy Mode</button>
       <button id="tab-inventory" role="tab" type="button" aria-selected="false" aria-controls="panel-inventory"
         tabindex="-1" data-i18n="inventoryTitle">Entity inventory</button>
-      <button id="tab-history" role="tab" type="button" aria-selected="false" aria-controls="panel-history"
-        tabindex="-1" data-i18n="historyTitle">Operation history</button>
+      <button id="tab-summary" role="tab" type="button" aria-selected="false" aria-controls="panel-summary"
+        tabindex="-1" data-i18n="summaryTitle">Database summary</button>
+      <button id="tab-analysis" role="tab" type="button" aria-selected="false" aria-controls="panel-analysis"
+        tabindex="-1" data-i18n="analysisTab">Analysis</button>
       <button id="tab-schedules" role="tab" type="button" aria-selected="false" aria-controls="panel-schedules"
         tabindex="-1" data-i18n="schedulesTitle">Schedules</button>
-      <button id="tab-easy" role="tab" type="button" aria-selected="false" aria-controls="panel-easy"
-        tabindex="-1" data-i18n="easyMode">Easy Mode</button>
       <button id="tab-repack" role="tab" type="button" aria-selected="false" aria-controls="panel-repack"
         tabindex="-1" data-i18n="repackTab">Maintenance</button>
+      <button id="tab-history" role="tab" type="button" aria-selected="false" aria-controls="panel-history"
+        tabindex="-1" data-i18n="historyTitle">Operation history</button>
     </div>
     <div id="inventory-extrema-tooltip" class="inventory-extrema-tooltip" role="tooltip" aria-live="polite" hidden></div>
     <p id="clipboard-status" class="visually-hidden" role="status"></p>
-    <div id="panel-analysis" class="tab-panel" role="tabpanel" aria-labelledby="tab-analysis">
+    <div id="panel-analysis" class="tab-panel" role="tabpanel" aria-labelledby="tab-analysis" hidden>
       <div class="workspace">
         <aside class="tools" data-aria-label="queryTools">
           <form id="query">
@@ -233,6 +233,7 @@
           <progress id="inventory-progress-bar" aria-labelledby="inventory-progress-label"></progress>
           <p id="inventory-measurement" class="hint" hidden></p>
         </div>
+        <p id="inventory-schedule-feedback" role="status" hidden></p>
         <p id="inventory-status" class="hint" role="status"></p>
         <div id="inventory-table" class="table-scroll" tabindex="0" role="region" data-aria-label="inventoryTitle"></div>
         <div class="actions">
@@ -304,6 +305,9 @@
                 </label>
                 <label id="schedule-days-field"><span data-i18n="keepDays">Days to retain</span><input id="schedule-days" type="number" min="0" max="365000" value="30" required></label>
                 <label id="schedule-delta-field"><span data-i18n="delta">Delta</span><input id="schedule-delta" inputmode="decimal" value="0"></label>
+                <label id="schedule-previous-delta-field"><span data-i18n="schedulePreviousDelta">Delta for previous years</span>
+                  <input id="schedule-previous-delta" inputmode="decimal" data-placeholder="scheduleSameDelta">
+                </label>
                 <label id="schedule-protected-values-field" class="schedule-wide">
                   <span data-i18n="protectedValues">Protected values</span>
                   <input id="schedule-protected-values" value="0" maxlength="2000" placeholder="0, 100">
@@ -315,6 +319,7 @@
             <fieldset class="schedule-group">
               <legend><span class="schedule-heading" data-icon="calendar"><span data-i18n="scheduleTiming">When to run</span></span></legend>
               <div class="schedule-fields">
+                <p class="hint schedule-wide" data-i18n="scheduleFullMode"></p>
                 <label><span data-i18n="scheduleRepeat">Frequency</span><select id="schedule-repeat">
                   <option value="once" data-i18n="scheduleOnce">Once</option><option value="daily" data-i18n="scheduleDaily">Daily</option>
                   <option value="weekly" data-i18n="scheduleWeekly">Weekly</option><option value="monthly" data-i18n="scheduleMonthly">Monthly</option>
@@ -323,6 +328,19 @@
                 <label id="schedule-date-field" class="schedule-wide"><span data-i18n="scheduleDate">Date</span><input id="schedule-date" type="date"></label>
                 <label id="schedule-weekday-field" class="schedule-wide" hidden><span data-i18n="scheduleWeekday">Day of week</span><select id="schedule-weekday"></select></label>
                 <label id="schedule-monthday-field" class="schedule-wide" hidden><span data-i18n="scheduleMonthday">Day of month</span><input id="schedule-monthday" type="number" min="1" max="31" value="1"></label>
+                <label id="schedule-current-mode-field" class="checkbox-label schedule-wide">
+                  <input id="schedule-current-mode" type="checkbox"><span data-i18n="scheduleEnableCurrent"></span>
+                </label>
+                <div id="schedule-current-fields" class="schedule-fields schedule-wide" hidden>
+                  <label><span data-i18n="scheduleRepeat"></span><select id="schedule-current-repeat">
+                    <option value="once" data-i18n="scheduleOnce"></option><option value="daily" data-i18n="scheduleDaily"></option>
+                    <option value="weekly" data-i18n="scheduleWeekly"></option><option value="monthly" data-i18n="scheduleMonthly"></option>
+                  </select></label>
+                  <label><span data-i18n="scheduleTime"></span><input id="schedule-current-time" type="time" value="04:00"></label>
+                  <label id="schedule-current-date-field" class="schedule-wide"><span data-i18n="scheduleDate"></span><input id="schedule-current-date" type="date"></label>
+                  <label id="schedule-current-weekday-field" class="schedule-wide" hidden><span data-i18n="scheduleWeekday"></span><select id="schedule-current-weekday"></select></label>
+                  <label id="schedule-current-monthday-field" class="schedule-wide" hidden><span data-i18n="scheduleMonthday"></span><input id="schedule-current-monthday" type="number" min="1" max="31" value="1"></label>
+                </div>
                 <label class="schedule-wide"><span data-i18n="scheduleOverlap">Repeated requests for this schedule</span>
                   <select id="schedule-overlap" aria-describedby="schedule-overlap-hint">
                     <option value="skip" data-i18n="scheduleOverlapSkip">Skip duplicates</option>
@@ -361,7 +379,7 @@
         <div id="schedule-table" class="table-scroll" role="region" tabindex="0" data-aria-label="schedulesTitle"></div>
       </section>
     </div>
-    <div id="panel-easy" class="tab-panel" role="tabpanel" aria-labelledby="tab-easy" hidden>
+    <div id="panel-easy" class="tab-panel" role="tabpanel" aria-labelledby="tab-easy">
       <section class="easy-guide">
         <h2 data-i18n="easyMode">Easy Mode</h2>
         <div class="easy-progress">
@@ -432,6 +450,11 @@
         <p class="hint" data-i18n="repackSpaceHint" id="repack-space-hint"></p>
         <div id="repack-space" class="metrics" hidden></div>
         <p id="repack-check-status" role="status"></p>
+        <details id="repack-disk-history" hidden>
+          <summary data-i18n="maintenanceDiskToday">Free disk space today</summary>
+          <canvas id="repack-disk-chart" width="850" height="215" role="img" data-aria-label="maintenanceDiskToday" hidden></canvas>
+          <p id="repack-disk-note" class="hint"></p>
+        </details>
         <details id="repack-preview" hidden>
           <summary data-i18n="repackPreview">Largest tables before repack</summary>
           <p class="hint" data-i18n="repackPreviewHint"></p>
@@ -453,6 +476,7 @@
             <span data-i18n="repackOverride">Continue without verifying disk space</span>
           </label>
           <button id="start-repack" type="submit" data-i18n="repackStart" disabled>Queue repack</button>
+          <button id="repack-sequence" type="button" data-i18n="maintenanceSequence" hidden>Optimize tables in order</button>
         </form>
         <div class="field-heading" id="repack-active" hidden>
           <p id="repack-phase" class="hint"></p>

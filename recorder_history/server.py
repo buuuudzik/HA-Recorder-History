@@ -6,6 +6,8 @@ import secrets
 import sqlite3
 import threading
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor, wait
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -55,7 +57,7 @@ class Server(ThreadingHTTPServer):
         return {"schedules": [{**item, "measurement": measurements.get(item["scope"]["entities"])}
                               for item in schedules], "queue": queue}
 
-    def launch_schedule(self, schedule, queue_id=None, all_history=False, preview=False):
+    def launch_schedule(self, schedule, queue_id=None, all_history=False, current_year=False, preview=False):
         payload = {**schedule["scope"], "direct": not preview, "schedule_name": schedule["name"],
                    "schedule_id": schedule["id"]}
         days = payload.get("keep_days", 0)
@@ -63,9 +65,17 @@ class Server(ThreadingHTTPServer):
         if use_all and payload["operation"] != "simplify":
             raise RequestError("scheduleAllSimplifyOnly")
         if payload["operation"] == "simplify":
+            now = time.time()
+            if "previous_delta" in payload or current_year:
+                zone = ZoneInfo(schedule["rule"]["timezone"])
+                year = datetime.fromtimestamp(now, zone).year
+                payload["year_start"] = datetime(year, 1, 1, tzinfo=zone).timestamp()
+                if current_year:
+                    payload["current_year"] = True
+                    payload["year_end"] = datetime(year + 1, 1, 1, tzinfo=zone).timestamp()
             if days and not use_all:
-                payload["end"] = time.time() - days * 86400
-            else:
+                payload["end"] = now - days * 86400
+            elif not current_year:
                 payload["all_history"] = True
         return self.submit(payload, queue_id)
 
@@ -74,7 +84,8 @@ class Server(ThreadingHTTPServer):
             return None
         with self.lock:
             active = self.get_active()
-            self.schedules.collect_due(time.time(), active.schedule_id if active else None)
+            self.schedules.collect_due(time.time(), active.schedule_id if active else None,
+                                       active.current_year if active else False)
             if active is None:
                 entry = self.schedules.head()
                 if entry:
@@ -99,17 +110,22 @@ class Server(ThreadingHTTPServer):
                     raise RequestError("cleanupForbidden")
                 return {"schedule": self.schedules.save(payload)}
             schedule = self.schedules.get(payload.get("id"))
-            if action == "test":
-                return {"job": self.launch_schedule(schedule, preview=True)}
-            if action in ("run", "run_all"):
+            current_year = action in ("run_current", "test_current")
+            if current_year and schedule["scope"]["operation"] != "simplify":
+                raise RequestError("invalidSchedule")
+            if action in ("test", "test_current"):
+                return {"job": self.launch_schedule(schedule, current_year=current_year, preview=True)}
+            if action in ("run", "run_all", "run_current"):
                 if not self.cleanup:
                     raise RequestError("cleanupForbidden")
                 all_history = action == "run_all"
                 if all_history and schedule["scope"]["operation"] != "simplify":
                     raise RequestError("scheduleAllSimplifyOnly")
                 active = self.get_active()
-                self.schedules.collect_due(time.time(), active.schedule_id if active else None)
-                queued_id = self.schedules.request(schedule, active.schedule_id if active else None, all_history)
+                self.schedules.collect_due(time.time(), active.schedule_id if active else None,
+                                       active.current_year if active else False)
+                queued_id = self.schedules.request(schedule, active.schedule_id if active else None, all_history,
+                                                    current_year, active.current_year if active else False)
                 if queued_id is None:
                     return {"skipped": True}
                 if active is None:
@@ -152,6 +168,7 @@ class Server(ThreadingHTTPServer):
                              self.backend.name,
                              pausable=operation == "inventory" and payload.get("mode") in ("all", "missing", "filtered"),
                              scannable=operation == "inventory" and payload.get("mode") in ("all", "missing", "single", "filtered"))
+            job.current_year = payload.get("current_year") is True
             job.schedule_id = payload.get("schedule_id")
             job.schedule_name = payload.get("schedule_name")
             if job.schedule_id:
@@ -202,6 +219,8 @@ class Server(ThreadingHTTPServer):
             result["duration"] = time.monotonic() - job.started_monotonic
             if result.get("queued"):
                 status = "queued"
+            if result.get("maintenance_error"):
+                status = "partial"
             if result.get("cleanup_error"):
                 status = "partial"
                 logging.warning("Job %s: cleanup stopped after %s/%s confirmed deletions (%s %s)",
@@ -282,6 +301,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(503, {"error": "historyError"})
         elif path == "/api/entity-state":
             self.entity_state(url.query)
+        elif path == "/api/repack-disk-history":
+            params = parse_qs(url.query)
+            try:
+                start, end = (float(params.get(key, [""])[0]) for key in ("start", "end"))
+                self.send_json(200, {"series": self.server.repack.disk_history(start, end)})
+            except ValueError as error:
+                self.send_json(400, {"error": str(error) if isinstance(error, RequestError) else "invalidRange"})
+            except DatabaseError as error:
+                self.send_json(503, {"error": "databaseError", "detail": str(error)})
         elif path == "/api/repack":
             try:
                 self.send_json(200, self.server.repack.space(table=parse_qs(url.query).get("table", [None])[0]))

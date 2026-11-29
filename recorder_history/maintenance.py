@@ -1,18 +1,20 @@
 """Check temporary disk headroom before requesting a Recorder repack."""
 
+import json
 import logging
 import math
 import shutil
 import time
 from datetime import datetime
 
-from database import MariaDB, RequestError, SQLite
+from database import DatabaseError, MariaDB, RequestError, SQLite
 from ha_recorder import queue_repack, read_entity_state
-from recorder import ENTITY_ID
+from recorder import ENTITY_ID, number
 
 RESERVE_BYTES = 512 * 1024 * 1024
 MAX_KEEP_DAYS = 365000
 MAX_SENSOR_AGE = 300
+OPTIMIZATION_ORDER = ("events", "event_data", "state_attributes", "statistics_short_term", "states")
 BYTE_UNITS = {"B": 1, "kB": 1000, "KB": 1000, "MB": 1000**2, "GB": 1000**3, "TB": 1000**4,
               "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3, "TiB": 1024**4}
 
@@ -132,11 +134,86 @@ class Repack:
         return {"backend": self.backend.name, "allocated": allocated, "required": required,
                 "volumes": volumes, "ready": reason is None, "reason": reason, "tables": (tables or [])[:10], "table_options": [item["name"] for item in tables or []]}
 
+    def disk_history(self, start, end):
+        if not 0 <= start < end <= 253402300799 or end - start > 26 * 3600:
+            raise RequestError("invalidRange")
+        sensors = {entity: label for label, entity in reversed(tuple(self.sensors.items()))
+                   if isinstance(entity, str) and ENTITY_ID.fullmatch(entity)}
+        if not sensors:
+            return []
+        series = []
+        with self.backend.transaction(write=False) as db:
+            for entity, label in sensors.items():
+                buckets = {}
+                with db.stream("""
+                    SELECT s.last_updated_ts AS ts, s.state, COALESCE(a.shared_attrs, s.attributes) AS attrs
+                    FROM states s JOIN states_meta m USING (metadata_id)
+                    LEFT JOIN state_attributes a USING (attributes_id)
+                    WHERE m.entity_id = ? AND s.last_updated_ts >= ? AND s.last_updated_ts < ?
+                    ORDER BY s.last_updated_ts, s.state_id
+                """, (entity, start, end)) as rows:
+                    for row in rows:
+                        value = number(row["state"])
+                        if value is None or value < 0:
+                            continue
+                        try:
+                            unit = json.loads(row["attrs"])["unit_of_measurement"]
+                            size = int(value * BYTE_UNITS[unit])
+                        except (ValueError, KeyError, TypeError, OverflowError):
+                            continue
+                        if size <= 2**63 - 1:
+                            buckets[int((row["ts"] - start) / 900)] = {"ts": row["ts"], "free": size}
+                if buckets:
+                    series.append({"entity": entity, "label": label, "points": list(buckets.values())})
+        return series
+
+    def optimize_table(self, table, control):
+        with self.backend.transaction(write=True, control=control, finalize=False) as db:
+            if not any(item["name"] == table for item in self.table_sizes(db)):
+                raise RequestError("repackTableUnavailable")
+            if control.cancellable:
+                control.finish()
+            with control.phase("repackOptimizing"):
+                result = db.optimize_table(table)
+            if (any(row["Msg_type"].lower() == "error" for row in result)
+                    or not any(row["Msg_type"].lower() == "status" and row["Msg_text"] == "OK" for row in result)):
+                logging.warning("Job %s: OPTIMIZE TABLE for %s did not finish successfully: %s",
+                                control.id, table, result)
+                raise RequestError("repackOptimizeFailed")
+
+    def optimize_sequence(self, control):
+        if not isinstance(self.backend, MariaDB):
+            raise RequestError("repackTableUnavailable")
+        with self.backend.transaction(write=False, control=control, finalize=False) as db:
+            available = {item["name"] for item in self.table_sizes(db)}
+        tables = [table for table in OPTIMIZATION_ORDER if table in available]
+        if not tables:
+            raise RequestError("repackTableUnavailable")
+        optimized = []
+        for table in tables:
+            control.maintenance_progress = {"table": table, "done": len(optimized), "total": len(tables)}
+            try:
+                with control.phase("repackChecking"):
+                    check = self.space(control, table)
+                    if not check["ready"]:
+                        raise RequestError(check["reason"])
+                self.optimize_table(table, control)
+            except (RequestError, DatabaseError) as exc:
+                if not optimized:
+                    raise
+                return {"repack": True, "optimized_tables": optimized, "stopped_at": table,
+                        "maintenance_error": str(exc) if isinstance(exc, RequestError) else "databaseError",
+                        "detail": str(exc) if isinstance(exc, DatabaseError) else None}
+            optimized.append(table)
+        return {"repack": True, "optimized_tables": optimized}
+
     def run(self, payload, control):
         if not self.cleanup:
             raise RequestError("cleanupForbidden")
         if payload.get("confirmed") is not True:
             raise RequestError("repackConfirmationRequired")
+        if payload.get("sequence") is True:
+            return self.optimize_sequence(control)
         table = payload.get("table")
         days = payload.get("keep_days")
         if table is None:
@@ -157,17 +234,7 @@ class Repack:
                 logging.info("Job %s: repack preflight passed; required=%s bytes free=%s",
                              control.id, check["required"], [volume["free"] for volume in check["volumes"]])
         if table is not None:
-            with self.backend.transaction(write=True, control=control) as db:
-                if not any(item["name"] == table for item in self.table_sizes(db)):
-                    raise RequestError("repackTableUnavailable")
-                control.finish()
-                with control.phase("repackOptimizing"):
-                    result = db.optimize_table(table)
-                if (any(row["Msg_type"].lower() == "error" for row in result)
-                        or not any(row["Msg_type"].lower() == "status" and row["Msg_text"] == "OK" for row in result)):
-                    logging.warning("Job %s: OPTIMIZE TABLE for %s did not finish successfully: %s",
-                                    control.id, table, result)
-                    raise RequestError("repackOptimizeFailed")
+            self.optimize_table(table, control)
             return {"repack": True, "optimized_table": table}
         control.finish()
         with control.phase("repackSubmitting"):

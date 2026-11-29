@@ -7,7 +7,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from database import RequestError
-from recorder import cleanup_options, parse_scope, states_to_remove
+from recorder import cleanup_options, number, parse_scope, states_to_remove
 
 
 def next_run(rule, after):
@@ -29,6 +29,28 @@ def next_run(rule, after):
     return None
 
 
+def clean_rule(rule):
+    repeat = rule["repeat"]
+    if repeat not in ("once", "daily", "weekly", "monthly"):
+        raise ValueError
+    result = {"repeat": repeat, "timezone": ZoneInfo(rule["timezone"]).key,
+              "time": clock_time.fromisoformat(rule["time"]).strftime("%H:%M")}
+    if repeat == "once":
+        result["date"] = date.fromisoformat(rule["date"]).isoformat()
+    if repeat in ("weekly", "monthly"):
+        key, minimum, maximum = ("weekday", 0, 6) if repeat == "weekly" else ("monthday", 1, 31)
+        if type(rule[key]) is not int or not minimum <= rule[key] <= maximum:
+            raise ValueError
+        result[key] = rule[key]
+    return result
+
+
+def scheduled_modes(schedule, after):
+    return [(due, current) for current, rule in (
+        (False, schedule["rule"]), (True, schedule.get("current_rule"))
+    ) if rule and (due := next_run(rule, after)) is not None]
+
+
 class Schedules:
     def __init__(self, history):
         self.history = history
@@ -41,12 +63,15 @@ class Schedules:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS cleanup_queue (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, schedule_id TEXT NOT NULL,
-                    requested REAL NOT NULL, all_history INTEGER NOT NULL, priority INTEGER NOT NULL DEFAULT 0
+                    requested REAL NOT NULL, all_history INTEGER NOT NULL, priority INTEGER NOT NULL DEFAULT 0, current_year INTEGER NOT NULL DEFAULT 0
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS cleanup_queue_schedule ON cleanup_queue (schedule_id)")
-            if "priority" not in {row["name"] for row in db.execute("PRAGMA table_info(cleanup_queue)")}:
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(cleanup_queue)")}
+            if "priority" not in columns:
                 db.execute("ALTER TABLE cleanup_queue ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+            if "current_year" not in columns:
+                db.execute("ALTER TABLE cleanup_queue ADD COLUMN current_year INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX IF NOT EXISTS cleanup_queue_priority ON cleanup_queue (priority DESC, requested)")
 
     @staticmethod
@@ -86,12 +111,12 @@ class Schedules:
         _, _, entities = parse_scope(scope)
         if len(entities) != 1:
             raise RequestError("scheduleOneEntity")
+        identifier = payload.get("id")
+        existing = self.get(identifier) if identifier else None
         if "duplicate_from" in payload:
-            if payload.get("id") is not None:
+            if identifier is not None:
                 raise RequestError("invalidSchedule")
-            source = self.get(payload["duplicate_from"])
-            if source["scope"]["entities"] == entities[0] and payload.get("confirm_same_entity") is not True:
-                raise RequestError("scheduleDuplicateRequiresConfirmation")
+            self.get(payload["duplicate_from"])
         options = {"operation": operation, "entities": entities[0]}
         if type(scope.get("keep_days")) is not int or not 0 <= scope["keep_days"] <= 365000:
             raise RequestError("invalidKeepDays")
@@ -104,41 +129,43 @@ class Schedules:
                 raise RequestError("invalidKeepDays")
             options.update(delta=scope.get("delta"), extra_states=sorted(states_to_remove(scope, operation)),
                            all_history=all_history, protected_values=scope.get("protected_values", "0"))
+            previous_delta = scope.get("previous_delta", "")
+            if previous_delta != "":
+                value = number(previous_delta) if isinstance(previous_delta, str) else None
+                if value is None or value < 0:
+                    raise RequestError("invalidDelta")
+                options["previous_delta"] = previous_delta
             cleanup_options(operation, options)
-        repeat = rule.get("repeat")
-        if repeat not in ("once", "daily", "weekly", "monthly"):
+        current_rule = payload.get("current_rule")
+        if current_rule is not None and (operation != "simplify" or not isinstance(current_rule, dict)):
             raise RequestError("invalidSchedule")
         try:
-            clean_rule = {"repeat": repeat, "timezone": ZoneInfo(rule["timezone"]).key,
-                          "time": clock_time.fromisoformat(rule["time"]).strftime("%H:%M")}
-            if repeat == "once":
-                clean_rule["date"] = date.fromisoformat(rule["date"]).isoformat()
-            if repeat == "weekly":
-                if type(rule["weekday"]) is not int or not 0 <= rule["weekday"] <= 6:
-                    raise ValueError
-                clean_rule["weekday"] = rule["weekday"]
-            if repeat == "monthly":
-                if type(rule["monthday"]) is not int or not 1 <= rule["monthday"] <= 31:
-                    raise ValueError
-                clean_rule["monthday"] = rule["monthday"]
-            due = next_run(clean_rule, time.time())
+            primary = clean_rule(rule)
+            alternate = clean_rule({**current_rule, "timezone": primary["timezone"]}) if current_rule is not None else None
+            due = min((stamp for stamp, _ in scheduled_modes({"rule": primary, "current_rule": alternate}, time.time())),
+                      default=None)
         except (KeyError, TypeError, ValueError, OverflowError, ZoneInfoNotFoundError):
             raise RequestError("invalidSchedule") from None
         if due is None:
             raise RequestError("invalidScheduleTime")
-        identifier = payload.get("id")
-        existing = self.get(identifier) if identifier else None
         identifier = existing["id"] if existing else uuid4().hex
         enabled = existing["enabled"] if existing else True
-        definition = {"name": name.strip(), "rule": clean_rule, "scope": options, "overlap": overlap}
+        definition = {"name": name.strip(), "rule": primary, "current_rule": alternate, "scope": options, "overlap": overlap}
         with self.history.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if existing is None or existing["scope"]["entities"] != entities[0]:
+                taken = db.execute("""
+                    SELECT 1 FROM cleanup_schedules WHERE json_extract(definition, '$.scope.entities') = ?
+                """, (entities[0],)).fetchone()
+                if taken:
+                    raise RequestError("scheduleEntityTaken")
             db.execute("INSERT OR REPLACE INTO cleanup_schedules VALUES (?, ?, ?, ?)",
                        (identifier, json.dumps(definition), enabled, due if enabled else None))
             db.execute("DELETE FROM cleanup_queue WHERE schedule_id = ?", (identifier,))
         return self.get(identifier)
 
     def enable(self, schedule, enabled):
-        due = next_run(schedule["rule"], time.time()) if enabled else None
+        due = min((stamp for stamp, _ in scheduled_modes(schedule, time.time())), default=None) if enabled else None
         if enabled and due is None:
             raise RequestError("invalidScheduleTime")
         with self.history.connect() as db:
@@ -157,23 +184,23 @@ class Schedules:
             db.execute("DELETE FROM cleanup_queue WHERE schedule_id = ?", (schedule["id"],))
 
     @staticmethod
-    def enqueue(db, schedule, requested, active_id, all_history=False):
+    def enqueue(db, schedule, requested, active_id, all_history=False, current_year=False, active_current=False):
         identifier = schedule["id"]
         policy = schedule["overlap"]
         if policy != "queue":
-            pending = db.execute("SELECT 1 FROM cleanup_queue WHERE schedule_id = ? LIMIT 1",
-                                 (identifier,)).fetchone()
-            if pending or (policy == "skip" and identifier == active_id):
+            pending = db.execute("SELECT 1 FROM cleanup_queue WHERE schedule_id = ? AND current_year = ? LIMIT 1",
+                                 (identifier, current_year)).fetchone()
+            if pending or (policy == "skip" and identifier == active_id and current_year == active_current):
                 return None
-        cursor = db.execute("INSERT INTO cleanup_queue (schedule_id, requested, all_history) VALUES (?, ?, ?)",
-                            (identifier, requested, all_history))
+        cursor = db.execute("INSERT INTO cleanup_queue (schedule_id, requested, all_history, current_year) VALUES (?, ?, ?, ?)",
+                            (identifier, requested, all_history, current_year))
         return cursor.lastrowid
 
-    def request(self, schedule, active_id, all_history):
+    def request(self, schedule, active_id, all_history, current_year=False, active_current=False):
         with self.history.connect() as db:
-            return self.enqueue(db, schedule, time.time(), active_id, all_history)
+            return self.enqueue(db, schedule, time.time(), active_id, all_history, current_year, active_current)
 
-    def collect_due(self, now, active_id):
+    def collect_due(self, now, active_id, active_current=False):
         with self.history.connect() as db:
             for _ in range(100):
                 row = db.execute("""
@@ -183,24 +210,29 @@ class Schedules:
                 if row is None:
                     break
                 schedule = self.decode(row)
-                self.enqueue(db, schedule, schedule["due"], active_id)
-                # Limit missed occurrences to one after downtime unless explicitly configured to queue all.
-                after = schedule["due"] if schedule["overlap"] == "queue" else now
-                due = next_run(schedule["rule"], after)
+                due_at = schedule["due"]
+                if schedule.get("current_rule"):
+                    modes = [current for due, current in scheduled_modes(schedule, due_at - .001) if due == due_at]
+                else:
+                    modes = [False]
+                for current in modes:
+                    self.enqueue(db, schedule, due_at, active_id, current_year=current, active_current=active_current)
+                after = due_at if schedule["overlap"] == "queue" or schedule.get("current_rule") else now
+                due = min((stamp for stamp, _ in scheduled_modes(schedule, after)), default=None)
                 db.execute("UPDATE cleanup_schedules SET enabled = ?, due = ? WHERE id = ?",
                            (due is not None, due, schedule["id"]))
 
     def queue_rows(self, limit=-1):
         with self.history.connect() as db:
             return db.execute("""
-                SELECT s.*, q.id AS queue_id, q.all_history, q.priority, q.requested
+                SELECT s.*, q.id AS queue_id, q.all_history, q.current_year, q.priority, q.requested
                 FROM cleanup_queue q JOIN cleanup_schedules s ON s.id = q.schedule_id
                 ORDER BY q.priority DESC, q.requested, q.id LIMIT ?
             """, (limit,)).fetchall()
 
     def queue(self):
         return [{"id": row["queue_id"], "schedule_id": row["id"], "requested": row["requested"],
-                 "priority": bool(row["priority"]), "all_history": bool(row["all_history"])}
+                 "priority": bool(row["priority"]), "all_history": bool(row["all_history"]), "current_year": bool(row["current_year"])}
                 for row in self.queue_rows()]
 
     def update_queue(self, identifier, action):
@@ -219,5 +251,5 @@ class Schedules:
         rows = self.queue_rows(limit=1)
         if rows:
             row = rows[0]
-            return self.decode(row), row["queue_id"], bool(row["all_history"])
+            return self.decode(row), row["queue_id"], bool(row["all_history"]), bool(row["current_year"])
         return None

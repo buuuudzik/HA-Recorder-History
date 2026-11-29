@@ -36,6 +36,8 @@ class JobControl:
         self.analysis_progress = None
         self.analysis_sample = None
         self.cleanup_progress = None
+        self.maintenance_progress = None
+        self.current_year = False
         self.schedule_id = None
         self.schedule_name = None
         self.schedule_scope = None
@@ -181,6 +183,7 @@ class JobControl:
                 "analysis_progress": self.analysis_progress,
                 "analysis_sample": self.analysis_sample,
                 "cleanup_progress": self.cleanup_progress,
+                "maintenance_progress": self.maintenance_progress,
                 "schedule_id": self.schedule_id,
                 "schedule_name": self.schedule_name,
                 "schedule_scope": self.schedule_scope,
@@ -243,7 +246,7 @@ class History:
         self.index_entities(db, job_id, (item["entity"] for item in saved.get("entities", [])))
 
     def start(self, job, payload, queue_id=None):
-        scope = {key: payload[key] for key in ("entities", "delta", "state", "extra_state", "protected_values", "schedule_name")
+        scope = {key: payload[key] for key in ("entities", "delta", "previous_delta", "state", "extra_state", "protected_values", "schedule_name")
                  if isinstance(payload.get(key), str)}
         for key in ("states", "extra_states"):
             values = payload.get(key)
@@ -251,11 +254,15 @@ class History:
                 isinstance(value, str) and 1 <= len(value) <= 255 for value in values
             ):
                 scope[key] = values
+        if job.schedule_id and job.current_year:
+            scope["current_year"] = True
         if job.schedule_id and payload.get("all_history") is True:
             scope["all_history"] = True
         if job.operation == "inventory" and isinstance(payload.get("mode"), str):
             scope["mode"] = payload["mode"]
         if job.operation == "repack":
+            if payload.get("sequence") is True:
+                scope["sequence"] = True
             if payload.get("override_space_check") is True:
                 scope["override_space_check"] = True
             table = payload.get("table")
@@ -264,7 +271,7 @@ class History:
         days = payload.get("keep_days")
         if type(days) is int and 0 <= days <= 365000:
             scope["keep_days"] = days
-        for key in ("start", "end"):
+        for key in ("start", "end", "year_start", "year_end"):
             value = payload.get(key)
             if type(value) in (int, float) and -62135596800 <= value <= 253402300799 and math.isfinite(value):
                 scope[key] = value
@@ -294,7 +301,11 @@ class History:
         if entry["operation"] in ("purge", "repack") and "keep_days" in scope:
             anchor = entry["finished"] if entry["applying"] else entry["started"]
             return None, anchor - scope["keep_days"] * 86400
-        return scope.get("start"), scope.get("end")
+        start, end = scope.get("start"), scope.get("end")
+        if scope.get("current_year") and "year_start" in scope and "year_end" in scope:
+            start = max(start if start is not None else scope["year_start"], scope["year_start"])
+            end = min(end if end is not None else scope["year_end"], scope["year_end"])
+        return start, end
 
     def mark_affected(self, db, job_id, saved):
         if not (saved.get("deleted", 0) > 0 or saved.get("queued") or saved.get("commit_unknown")):
@@ -304,6 +315,8 @@ class History:
         if global_purge and json.loads(job["scope"]).get("keep_days", 365000) >= 365000:
             return
         start, end = self.bounds(job)
+        if start is not None and end is not None and start >= end:
+            return
         earlier = db.execute("""
             SELECT h.id, h.started, h.finished, h.operation, h.applying, h.scope
             FROM history h

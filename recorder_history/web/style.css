@@ -461,3 +461,9 @@ dialog::backdrop { background: #06171999; }
 .easy-candidates li { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .6rem; }
 .easy-candidates li button { padding: .2rem .38rem; margin: .12rem 0; overflow-wrap: anywhere; text-align: start; }
 .easy-candidates li small { color: var(--muted); }
+
+.inventory-linked-schedule { flex-basis: 100%; font-size: .76rem; color: var(--accent-ink); overflow-wrap: anywhere; }
+#repack-disk-history { margin-block: .55rem; }
+#repack-disk-chart { display: block; width: 100%; max-width: 850px; height: auto; }
+#repack-disk-note { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+.maintenance-disk-primary { color: var(--accent-ink); }

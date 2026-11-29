@@ -1,5 +1,11 @@
 # Historia zmian
 
+## 0.10.0
+
+- Make Easy Mode the entry point and link inventory entities directly to schedules.
+- Add separate recurrence for current-year deduplication and an optional delta for previous years.
+- Add sequential MariaDB table optimization and a daily disk-space chart for recorded sensors.
+
 ## 0.9.25
 
 - Add Easy Mode with a six-step workflow, embedded tools and cleanup candidates ranked from existing measurements and previews.

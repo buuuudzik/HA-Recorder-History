@@ -205,6 +205,23 @@ class RecorderTest(unittest.TestCase):
                 rows, _ = db.execute("SELECT state FROM states WHERE metadata_id = 1000 ORDER BY state_id")
             self.assertEqual([row["state"] for row in rows], ["5.4", "0", "0", "100.00", "100.0", "9", "8"])
 
+    def test_yearly_deltas_preserve_boundary_and_use_separate_thresholds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "states.db"
+            with closing(sqlite3.connect(path)) as db, db:
+                seed(db.execute)
+                db.execute("INSERT INTO states_meta VALUES (1000, 'sensor.yearly')")
+                values = [(10, "20"), (11, "20.7"), (12, "21.6"), (20, "21.7"),
+                          (21, "22.4"), (22, "22.6"), (23, "23.6"), (24, "23.7")]
+                db.executemany("""
+                    INSERT INTO states (state_id, metadata_id, state, last_updated_ts)
+                    VALUES (?, 1000, ?, ?)
+                """, ((100 + i, state, ts) for i, (ts, state) in enumerate(values)))
+            result = run(SQLite(path), {"operation": "simplify", "entities": "sensor.yearly",
+                                       "delta": "0.5", "previous_delta": "1", "year_start": 20},
+                         b"test-key", False)
+            self.assertEqual([row["ts"] for row in result["sample"] if row["candidate"]], [11, 22])
+
     def verify_repack(self, backend):
         options = {"repack_data_free_sensor": "sensor.data", "repack_temp_free_sensor": "sensor.temp"}
         job = JobControl("repack", "repack", True, backend.name)
@@ -256,6 +273,9 @@ class RecorderTest(unittest.TestCase):
                 self.assertEqual(repack.run({"table": "states", "confirmed": True}, table_job),
                                  {"repack": True, "optimized_table": "states"})
                 self.assertEqual(run(backend, {"operation": "report"}, b"test-key", False)["entries"], 10)
+                sequence_job = JobControl("sequence", "repack", True, backend.name)
+                self.assertEqual(repack.run({"sequence": True, "confirmed": True}, sequence_job)["optimized_tables"],
+                                 ["state_attributes", "states"])
             with self.assertRaisesRegex(RequestError, "repackTableUnavailable"):
                 repack.run({"table": "missing", "confirmed": True, "override_space_check": True},
                            JobControl("missing", "repack", True, backend.name))

@@ -76,7 +76,7 @@ function setButtonIcon(button, name) {
 }
 
 let view;
-let currentTab = "analysis";
+let currentTab = "easy";
 let status;
 let busy = false;
 
@@ -792,7 +792,7 @@ function invalidate() {
   setStatus();
 }
 
-const tabs = ["analysis", "summary", "inventory", "history", "schedules", "easy", "repack"];
+const tabs = ["easy", "inventory", "summary", "analysis", "schedules", "repack", "history"];
 
 function isTab(tab) {
   return currentTab === tab || (currentTab === "easy" && easyEmbeddedTab === tab);
@@ -815,6 +815,7 @@ function activateTab(tab, focus = false) {
   }
   renderCurrentResult();
   if (tab === "repack") checkRepack();
+  if (tab === "inventory") loadSchedules();
   if (tab === "easy" && easyStep === 1) loadEasyCandidates();
   if (tab === "summary") refreshSummary();
   if (tab === "history") refreshHistory();
@@ -1014,7 +1015,7 @@ function previewScheduleName() {
   if (duplicatingSchedule) {
     const source = editingSchedule.scope.entities;
     const entity = entityNames.get(source) || source;
-    notice.textContent = t(entities === source ? "scheduleDuplicateSameHint" : "scheduleDuplicateHint", { entity });
+    notice.textContent = t(entities === source ? "scheduleEntityTaken" : "scheduleDuplicateHint", { entity });
   }
 }
 
@@ -1223,8 +1224,10 @@ function renderHistoryDetail() {
     t("historyDateScope", { start: scope.start == null ? "—" : localDate(scope.start),
       end: scope.end == null ? "—" : localDate(scope.end) }),
   ];
+  if (scope.current_year) scopeItems.push(t("scheduleCurrentMode"));
   if (entry.operation === "simplify") {
     scopeItems.push(t("historyDelta", { delta: scope.delta ?? "—" }));
+    if (scope.previous_delta != null) scopeItems.push(`${t("schedulePreviousDelta")} · ${scope.previous_delta}`);
     if (scope.protected_values) scopeItems.push(`${t("protectedValues")} · ${scope.protected_values}`);
   }
   const removedStates = savedStates(scope, entry.operation === "simplify");
@@ -1235,7 +1238,7 @@ function renderHistoryDetail() {
     scopeItems.splice(1, 1, t(scope.keep_days === 0 ? "purgeAll" : "historyKeepDays", { days: scope.keep_days ?? "—" }));
   }
   if (entry.operation === "repack") {
-    const retention = scope.table ? t("repackTableScope", { table: scope.table })
+    const retention = scope.sequence ? t("maintenanceSequence") : scope.table ? t("repackTableScope", { table: scope.table })
       : scope.keep_days === 365000 ? t("repackKeepAll")
       : t("historyKeepDays", { days: scope.keep_days ?? "—" });
     $("history-scope").textContent = scope.override_space_check ? `${retention} · ${t("repackOverride")}` : retention;
@@ -1244,6 +1247,7 @@ function renderHistoryDetail() {
   }
   $("history-outcome").textContent = entry.error ? t(entry.error, { detail: entry.detail })
     : entry.operation === "inventory" && entry.result ? t("inventoryFinished", entry.result)
+      : entry.result?.optimized_tables ? t(maintenanceResult(entry.result).key, maintenanceResult(entry.result).values)
       : entry.result?.optimized_table ? t("repackTableDone", { table: entry.result.optimized_table })
       : entry.result?.queued ? t(entry.result.repack ? "repackQueued" : "purgeQueued")
       : entry.result?.cleanup_error ? t("cleanupPartial", cleanupOutcome(entry.result))
@@ -1540,7 +1544,26 @@ function renderInventory() {
         badge.dataset.sizeMark = row.mark;
         entity.append(badge);
       }
-      actions.append(iconButton("open", "inventoryUseEntity", () => useInventoryEntity(row.entity)), scan);
+      const linked = schedules.filter((item) => item.scope.entities === row.entity);
+      for (const item of linked) {
+        const caption = textElement("small", scheduleDisplayName(item.name, item.scope));
+        caption.className = "inventory-linked-schedule";
+        entity.append(caption);
+      }
+      actions.append(iconButton("calendar", linked.length ? "inventoryEditSchedule" : "inventoryCreateSchedule",
+        () => openInventorySchedule(row.entity, linked)), scan);
+      if (linked.length === 1 && cleanupAllowed) {
+        const schedule = linked[0];
+        actions.append(iconButton("play", "scheduleRun", async () => {
+          const message = schedule.scope.operation === "purge" && schedule.scope.keep_days === 0
+            ? t("schedulePurgeAllConfirm", { entity: row.entity }) : t("directConfirm");
+          if (!window.confirm(message)) return;
+          await scheduleAction({ action: "run", id: schedule.id });
+          const feedback = $("inventory-schedule-feedback");
+          feedback.hidden = !scheduleStatus;
+          if (scheduleStatus) feedback.textContent = t(scheduleStatus.key, scheduleStatus.values);
+        }));
+      }
       for (const { mark, label, icon } of inventorySizeActions) {
         const selected = row.mark === mark;
         const button = iconButton(icon, `${selected ? "unmark" : "mark"}${label}`, () => toggleSizeMark(row, mark));
@@ -1646,6 +1669,24 @@ async function refreshInventoryEntity(entity, baseline = false) {
     renderInventory();
     refreshActive();
     refreshHistory();
+  }
+}
+
+function openInventorySchedule(entity, linked) {
+  if (currentTab === "easy") mountEasyTool("schedules");
+  else activateTab("schedules");
+  $("schedule-search").value = linked.length > 1 ? entity : "";
+  if (linked.length > 1) {
+    editSchedule();
+    $("schedule-search").focus();
+    return;
+  }
+  editSchedule(linked[0]);
+  if (!linked.length) {
+    const field = $("schedule-entity");
+    field.value = entity;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.focus();
   }
 }
 
@@ -1851,16 +1892,22 @@ function updateRepackControls() {
     || !(repackCheck?.ready || (allowOverride && $("repack-override").checked)) || !$("repack-confirmed").checked;
   $("check-repack").disabled = repackChecking;
   $("repack-target").disabled = busy || Boolean(active) || repackChecking;
+  $("repack-sequence").hidden = !repackTables.length;
+  $("repack-sequence").disabled = !cleanupAllowed || busy || Boolean(active) || repackChecking
+    || !$("repack-confirmed").checked;
   const job = active?.operation === "repack" ? active : undefined;
   $("repack-active").hidden = !job;
   if (job) {
-    $("repack-phase").textContent = t(job.cancelling ? "jobCancelling" : job.stage);
+    const phase = t(job.cancelling ? "jobCancelling" : job.stage);
+    const progress = job.maintenance_progress;
+    $("repack-phase").textContent = progress ? `${phase} · ${t("maintenanceProgress", progress)}` : phase;
     $("repack-cancel").disabled = !job.cancellable || cancelling;
   }
 }
 
 function renderRepack() {
   const check = repackCheck;
+  $("repack-disk-history").hidden = !check?.allocated;
   const target = $("repack-target");
   const selected = target.value;
   target.replaceChildren(new Option(t("repackWholeDatabase"), ""), ...repackTables.map((name) => new Option(name, name)));
@@ -1912,9 +1959,104 @@ async function checkRepack() {
     if (request === repackRequest) {
       repackChecking = false;
       renderRepack();
+      if ($("repack-disk-history").open) drawDiskHistory();
     }
   }
 }
+
+let diskHistoryRequest = 0;
+
+async function drawDiskHistory() {
+  const request = ++diskHistoryRequest;
+  const chart = $("repack-disk-chart");
+  const note = $("repack-disk-note");
+  const period = todayEntityRange("");
+  note.textContent = t("reading");
+  chart.hidden = true;
+  try {
+    const { series } = await jsonResponse(await fetch(`./api/repack-disk-history?${period}`));
+    if (request !== diskHistoryRequest) return;
+    if (!series.length) {
+      note.textContent = t("maintenanceDiskEmpty");
+      return;
+    }
+    const points = series.flatMap((line) => line.points);
+    const min = Math.min(...points.map((point) => point.free));
+    const max = Math.max(...points.map((point) => point.free));
+    const context = chart.getContext("2d");
+    const theme = getComputedStyle(document.documentElement);
+    const start = Number(period.get("start")), end = Number(period.get("end"));
+    const x = (ts) => 95 + (chart.width - 116) * (ts - start) / (end - start);
+    const y = (free) => 180 - 150 * (max === min ? .5 : (free - min) / (max - min));
+    context.clearRect(0, 0, chart.width, chart.height);
+    context.strokeStyle = theme.getPropertyValue("--line");
+    context.strokeRect(95, 20, chart.width - 116, 165);
+    context.fillStyle = theme.getPropertyValue("--ink");
+    context.font = "14px system-ui";
+    context.fillText(bytes(max), 4, 32);
+    if (min !== max) context.fillText(bytes(min), 4, 180);
+    const clock = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" });
+    for (let hour = 0; hour < 24; hour += 6) {
+      const instant = new Date(start * 1000);
+      instant.setHours(hour);
+      context.fillText(clock.format(instant), x(instant.getTime() / 1000), 205);
+    }
+    series.forEach((line, index) => {
+      context.strokeStyle = theme.getPropertyValue(index ? "--danger" : "--accent-ink");
+      context.fillStyle = context.strokeStyle;
+      context.lineWidth = 2;
+      context.beginPath();
+      for (const [i, point] of line.points.entries()) {
+        if (i) context.lineTo(x(point.ts), y(point.free));
+        else context.moveTo(x(point.ts), y(point.free));
+      }
+      context.stroke();
+      for (const point of line.points) {
+        context.beginPath();
+        context.arc(x(point.ts), y(point.free), 2, 0, Math.PI * 2);
+        context.fill();
+      }
+    });
+    note.replaceChildren(...series.map((line, index) => {
+      const label = textElement("span", `${t(line.label)} (${line.entity})`);
+      label.className = index ? "live-chart-retained" : "maintenance-disk-primary";
+      return label;
+    }));
+    chart.hidden = false;
+  } catch {
+    if (request === diskHistoryRequest) note.textContent = t("repackSpaceUnavailable");
+  }
+}
+
+$("repack-disk-history").addEventListener("toggle", () => {
+  if ($("repack-disk-history").open) drawDiskHistory();
+});
+
+function maintenanceResult(result) {
+  if (!result.optimized_tables) return { key: "repackQueued" };
+  const values = { count: result.optimized_tables.length, table: result.stopped_at,
+    reason: result.maintenance_error ? t(result.maintenance_error, { detail: result.detail }) : "" };
+  return { key: result.maintenance_error ? "maintenancePartial" : "maintenanceDone", values };
+}
+
+$("repack-sequence").addEventListener("click", async () => {
+  if ($("repack-sequence").disabled || !window.confirm(t("maintenanceSequenceConfirm"))) return;
+  $("repack-confirmed").checked = false;
+  $("repack-override").checked = false;
+  repackFeedback = { key: "repackChecking" };
+  setBusy(true);
+  renderRepack();
+  try {
+    repackFeedback = maintenanceResult(await run({ operation: "repack", sequence: true, confirmed: true }));
+  } catch (error) {
+    repackFeedback = { key: error.message, values: { detail: error.cause } };
+  } finally {
+    setBusy(false);
+    refreshHistory();
+    refreshActive();
+    checkRepack();
+  }
+});
 
 $("check-repack").addEventListener("click", checkRepack);
 $("repack-target").addEventListener("change", () => {
@@ -2103,7 +2245,8 @@ function renderScheduleQueue() {
       const name = document.createElement("div");
       name.className = "schedule-row-name";
       name.append(textElement("span", label));
-      if (entry.all_history && schedule.name) name.append(textElement("small", t("scheduleAllDedupe")));
+      if (entry.current_year) name.append(textElement("small", t("scheduleCurrentMode")));
+      else if (entry.all_history && schedule.name) name.append(textElement("small", t("scheduleAllDedupe")));
       const actions = document.createElement("div");
       actions.className = "history-actions";
       const prioritize = iconButton(entry.priority ? "target" : "plus",
@@ -2125,11 +2268,13 @@ function renderScheduleQueue() {
 function renderSchedules() {
   renderScheduleQueue();
   const weekday = $("schedule-weekday");
-  const selected = weekday.value;
   const format = new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" });
-  weekday.replaceChildren(...Array.from({ length: 7 }, (_, index) =>
-    new Option(format.format(new Date(Date.UTC(2024, 0, 1 + index))), index)));
-  weekday.value = selected || "0";
+  for (const field of [weekday, $("schedule-current-weekday")]) {
+    const selected = field.value;
+    field.replaceChildren(...Array.from({ length: 7 }, (_, index) =>
+      new Option(format.format(new Date(Date.UTC(2024, 0, 1 + index))), index)));
+    field.value = selected || "0";
+  }
   $("schedule-zone").textContent = t("scheduleZone", { timezone: editingSchedule?.rule.timezone ?? timezone });
   $("schedule-status").textContent = scheduleStatus ? t(scheduleStatus.key, scheduleStatus.values)
     : cleanupAllowed ? "" : t("cleanupDisabled");
@@ -2141,17 +2286,28 @@ function renderSchedules() {
   $("schedule-days").disabled = !cleanupAllowed || scheduleBusy || (simplify && allHistory.checked);
   $("schedule-days").min = simplify && !allHistory.checked ? "1" : "0";
   $("schedule-days-field").hidden = simplify && allHistory.checked;
-  for (const field of ["delta", "state", "protected-values"]) {
+  for (const field of ["delta", "previous-delta", "state", "protected-values"]) {
     $(`schedule-${field}-field`).hidden = !simplify;
     $(`schedule-${field}`).disabled = !simplify || !cleanupAllowed || scheduleBusy;
   }
+  $("schedule-delta-field").querySelector("span").textContent = t("scheduleCurrentDelta");
   renderScheduleExample();
   previewScheduleName();
-  const repeat = $("schedule-repeat").value;
-  for (const [field, mode] of [["date", "once"], ["weekday", "weekly"], ["monthday", "monthly"]]) {
-    $(`schedule-${field}-field`).hidden = repeat !== mode;
-    $(`schedule-${field}`).required = repeat === mode;
-    $(`schedule-${field}`).disabled = !cleanupAllowed || scheduleBusy || repeat !== mode;
+  const currentMode = simplify && $("schedule-current-mode").checked;
+  $("schedule-current-mode-field").hidden = !simplify;
+  $("schedule-current-mode").disabled = !simplify || !cleanupAllowed || scheduleBusy;
+  $("schedule-current-fields").hidden = !currentMode;
+  for (const [prefix, enabled] of [["schedule", true], ["schedule-current", currentMode]]) {
+    const repeat = $(`${prefix}-repeat`).value;
+    $(`${prefix}-repeat`).disabled = !enabled || !cleanupAllowed || scheduleBusy;
+    $(`${prefix}-time`).disabled = !enabled || !cleanupAllowed || scheduleBusy;
+    $(`${prefix}-time`).required = enabled;
+    for (const [field, mode] of [["date", "once"], ["weekday", "weekly"], ["monthday", "monthly"]]) {
+      const visible = enabled && repeat === mode;
+      $(`${prefix}-${field}-field`).hidden = !visible;
+      $(`${prefix}-${field}`).required = visible;
+      $(`${prefix}-${field}`).disabled = !cleanupAllowed || scheduleBusy || !visible;
+    }
   }
   $("schedule-overlap-hint").textContent = t({
     skip: "scheduleOverlapSkipHint", coalesce: "scheduleOverlapCoalesceHint", queue: "scheduleOverlapQueueHint",
@@ -2191,7 +2347,7 @@ function renderScheduleList() {
       const actions = document.createElement("div");
       actions.className = "history-actions";
       const add = (label, callback, disabled = false) => {
-        const icons = { scheduleEdit: "edit", scheduleDuplicate: "copy", scheduleRun: "play", scheduleRunAll: "chart", scheduleTest: "search",
+        const icons = { scheduleEdit: "edit", scheduleDuplicate: "copy", scheduleRun: "play", scheduleRunAll: "chart", scheduleTest: "search", scheduleRunCurrent: "calendar", scheduleTestCurrent: "target",
           schedulePause: "pause", scheduleResume: "refresh", cancelJob: "close", scheduleDelete: "trash", scheduleClearQueue: "close" };
         const button = iconButton(icons[label], label, callback, label === "scheduleDelete" || label === "cancelJob");
         button.disabled = disabled || scheduleBusy;
@@ -2217,6 +2373,14 @@ function renderScheduleList() {
         }
       }, !cleanupAllowed);
       add("scheduleTest", () => scheduleAction({ action: "test", id: item.id }));
+      if (simplify) {
+        add("scheduleRunCurrent", () => {
+          if (window.confirm(t("scheduleRunCurrentConfirm", { entity: item.scope.entities }))) {
+            scheduleAction({ action: "run_current", id: item.id });
+          }
+        }, !cleanupAllowed);
+        add("scheduleTestCurrent", () => scheduleAction({ action: "test_current", id: item.id }));
+      }
       if (simplify && !allHistory) add("scheduleRunAll", () => runAll("run_all"), !cleanupAllowed);
       add(item.enabled ? "schedulePause" : "scheduleResume", () =>
         scheduleAction({ action: item.enabled ? "pause" : "resume", id: item.id }), !item.enabled && !cleanupAllowed);
@@ -2233,9 +2397,15 @@ function renderScheduleList() {
       add("scheduleDelete", () => {
         if (window.confirm(t("scheduleDeleteConfirm"))) scheduleAction({ action: "delete", id: item.id });
       });
-      const rule = item.rule;
-      const day = rule.repeat === "weekly" ? weekday.options[rule.weekday].textContent
-        : rule.repeat === "monthly" ? num.format(rule.monthday) : (rule.date ?? "");
+      const recurrence = document.createElement("div");
+      const ruleLabel = (rule) => {
+        const day = rule.repeat === "weekly" ? weekday.options[rule.weekday].textContent
+          : rule.repeat === "monthly" ? num.format(rule.monthday) : (rule.date ?? "");
+        return [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · ");
+      };
+      recurrence.append(textElement("div", ruleLabel(item.rule)));
+      if (item.current_rule) recurrence.append(textElement("small",
+        `${t("scheduleCurrentMode")} · ${ruleLabel(item.current_rule)}`));
       const scope = allHistory ? t("scheduleAllDedupe") : t("historyKeepDays", { days: item.scope.keep_days });
       const name = document.createElement("div");
       name.className = "schedule-row-name";
@@ -2246,7 +2416,7 @@ function renderScheduleList() {
       next.append(textElement("span", item.enabled && item.due ? localDate(item.due) : t("scheduleInactive")));
       if (item.queued) next.append(queueBadge(t("scheduleQueuedCount", { count: item.queued })));
       return [name, scheduleEntityCell(item), `${t(operationKeys[item.scope.operation])} · ${scope}`,
-        [t(recurrenceKeys[rule.repeat]), day, rule.time, rule.timezone].filter(Boolean).join(" · "), next, actions];
+        recurrence, next, actions];
     }));
 }
 
@@ -2289,9 +2459,15 @@ function editSchedule(item, duplicate = false) {
   if (item) {
     const { scope, rule } = item;
     $("schedule-overlap").value = item.overlap;
+    $("schedule-current-mode").checked = Boolean(item.current_rule);
+    if (item.current_rule) {
+      for (const field of ["repeat", "time", "date", "weekday", "monthday"]) {
+        if (item.current_rule[field] != null) $(`schedule-current-${field}`).value = item.current_rule[field];
+      }
+    }
     $("schedule-all-history").checked = scope.operation === "simplify" && (scope.all_history || scope.keep_days === 0);
     for (const [name, value] of Object.entries({ name: duplicate ? "" : item.name, entity: scope.entities, operation: scope.operation,
-      days: scope.keep_days, delta: scope.delta ?? "0", state: savedStates(scope, true).join("\n"),
+      days: scope.keep_days, delta: scope.delta ?? "0", "previous-delta": scope.previous_delta ?? "", state: savedStates(scope, true).join("\n"),
       "protected-values": scope.protected_values ?? "0", repeat: rule.repeat,
       date: rule.date ?? "", weekday: rule.weekday ?? "0", monthday: rule.monthday ?? 1, time: rule.time })) {
       $(`schedule-${name}`).value = value;
@@ -2309,6 +2485,7 @@ async function loadSchedules() {
     if (request !== scheduleRequest) return;
     schedules = result.schedules;
     scheduleQueue = result.queue ?? [];
+    if (isTab("inventory")) renderInventory();
   } catch (error) {
     if (request !== scheduleRequest) return;
     scheduleStatus = { key: error.message, values: { detail: error.cause } };
@@ -2323,7 +2500,7 @@ async function scheduleAction(payload) {
   try {
     const response = await postJson("./api/schedules", payload);
     if (payload.action === "save" || (payload.action === "delete" && editingSchedule?.id === payload.id)) editSchedule();
-    if (payload.action === "test") {
+    if (["test", "test_current"].includes(payload.action)) {
       scheduleStatus = { key: "scheduleTestStarted" };
       waitForJob(response.job).then(async () => {
         scheduleStatus = { key: "scheduleTestReady" };
@@ -2340,7 +2517,7 @@ async function scheduleAction(payload) {
         renderSchedules();
       });
     }
-    if (["run", "run_all"].includes(payload.action)) {
+    if (["run", "run_all", "run_current"].includes(payload.action)) {
       scheduleStatus = { key: response.skipped ? "scheduleRunSkipped" : response.queued ? "scheduleRunQueued" : "scheduleStarted" };
       if (response.job) waitForJob(response.job).catch(() => {}).finally(() => {
         refreshHistory();
@@ -2374,6 +2551,8 @@ for (const field of ["schedule-entity", "schedule-days", "schedule-delta", "sche
   });
 }
 $("schedule-repeat").addEventListener("change", renderSchedules);
+$("schedule-current-repeat").addEventListener("change", renderSchedules);
+$("schedule-current-mode").addEventListener("change", renderSchedules);
 $("schedule-overlap").addEventListener("change", renderSchedules);
 $("schedule-search").addEventListener("input", renderScheduleList);
 $("schedule-reset").addEventListener("click", () => editSchedule());
@@ -2387,15 +2566,21 @@ scheduleForm.addEventListener("submit", (event) => {
   const entity = $("schedule-entity").value.trim();
   const duplicateFrom = duplicatingSchedule ? editingSchedule.id : undefined;
   const sameEntity = duplicatingSchedule && editingSchedule.scope.entities === entity;
-  if (sameEntity && !window.confirm(t("scheduleDuplicateConfirm", { entity }))) return;
+  if (sameEntity) { $("schedule-entity").focus(); return; }
   if (!window.confirm(t(confirmation, { entity }))) return;
   scheduleAction({
     action: "save", id: duplicatingSchedule ? undefined : editingSchedule?.id,
-    duplicate_from: duplicateFrom, confirm_same_entity: sameEntity,
+    duplicate_from: duplicateFrom,
     name: $("schedule-name").value, overlap: $("schedule-overlap").value,
     scope: { entities: entity, operation, all_history: allHistory,
       keep_days: allHistory && (!Number.isInteger(days) || days < 0 || days > 365000) ? 30 : days, delta: $("schedule-delta").value.trim().replace(",", "."),
+      previous_delta: $("schedule-previous-delta").value.trim().replace(",", "."),
       extra_states: enteredStates("schedule-state"), protected_values: $("schedule-protected-values").value },
+    current_rule: operation === "simplify" && $("schedule-current-mode").checked ? {
+      repeat: $("schedule-current-repeat").value, time: $("schedule-current-time").value,
+      date: $("schedule-current-date").value, weekday: Number($("schedule-current-weekday").value),
+      monthday: $("schedule-current-monthday").valueAsNumber,
+    } : null,
     rule: { timezone: editingSchedule?.rule.timezone ?? timezone, repeat: $("schedule-repeat").value,
       date: $("schedule-date").value, weekday: Number($("schedule-weekday").value),
       monthday: $("schedule-monthday").valueAsNumber, time: $("schedule-time").value },
@@ -2423,7 +2608,7 @@ function mountEasyTool(tab) {
   panel.hidden = false;
   renderCurrentResult();
   if (tab === "summary") refreshSummary();
-  if (tab === "inventory") refreshInventory();
+  if (tab === "inventory") { refreshInventory(); loadSchedules(); }
   if (tab === "repack") checkRepack();
   if (tab === "history") refreshHistory();
   if (tab === "schedules") {
@@ -2544,7 +2729,7 @@ try {
   const lastTab = sessionStorage.getItem("recorderHistory.tab");
   if (tabs.includes(lastTab)) activateTab(lastTab);
 } catch {
-  // The Analysis tab is already selected.
+  // The Easy Mode tab is already selected.
 }
 loadEntityNames();
 refreshInventory();
