@@ -8,6 +8,8 @@ Home Assistant’s Recorder keeps the history behind your dashboards. The more y
 
 See which entities use the most space, preview deduplication at a threshold you choose, and schedule cleanup with different rules for recent and older data. The dashboard supports SQLite and MariaDB on Home Assistant OS (amd64 and aarch64).
 
+[![Add repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Recorder-History)
+
 ### Demo
 
 <details>
