@@ -1803,21 +1803,15 @@ async function refreshInventoryEntity(entity) {
 }
 
 function openInventorySchedule(entity, linked) {
-  if (currentTab === "easy") mountEasyTool("schedules");
-  else activateTab("schedules");
-  $("schedule-search").value = linked.length > 1 ? entity : "";
   if (linked.length > 1) {
-    editSchedule();
+    if (currentTab === "easy") mountEasyTool("schedules");
+    else activateTab("schedules");
+    $("schedule-search").value = entity;
+    renderScheduleList();
     $("schedule-search").focus();
     return;
   }
-  editSchedule(linked[0]);
-  if (!linked.length) {
-    const field = $("schedule-entity");
-    field.value = entity;
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    field.focus();
-  }
+  editSchedule(linked[0], false, entity);
 }
 
 function useInventoryEntity(entity) {
@@ -2257,6 +2251,9 @@ let schedulesPaused;
 let scheduleStatus;
 let scheduleRequest = 0;
 const scheduleForm = $("schedule-form");
+const scheduleDialog = $("schedule-dialog");
+let scheduleEditorError;
+let scheduleEditorTrigger;
 
 const scheduleMeasurementExamples = [
   [/temperature|temperatur|(?:^|_)temp(?:_|$)/, "scheduleTypeTemperature", "°C", [20, 20, 20.2, 20.2, 21.5, 21.5, 21.5, 22]],
@@ -2302,6 +2299,8 @@ function renderScheduleExample() {
   const valid = (all || (Number.isInteger(days) && days >= (simplify ? 1 : 0) && days <= 365000))
     && (!simplify || (rawDelta && Number.isFinite(delta) && delta >= 0));
   chart.hidden = !valid;
+  const legend = $("schedule-example-legend");
+  legend.hidden = true;
   chart.replaceChildren();
   if (!valid) {
     $("schedule-example-type").textContent = "";
@@ -2311,50 +2310,64 @@ function renderScheduleExample() {
   const { type, unit, values } = scheduleExampleSeries($("schedule-entity").value);
   const ages = [60, 55, 45, 40, 31, 14, 7, 1];
   const sample = ages.map((age, index) => [age, (index === 3 ? states[0] : index === 4 ? states[1] : undefined) ?? values[index]]);
-  const numeric = values.filter((value) => typeof value === "number");
-  const min = Math.min(...numeric);
-  const max = Math.max(...numeric);
   $("schedule-example-type").textContent = t(type);
   const eligible = sample.map(([age]) => all || age > days);
   const lastInScope = eligible.lastIndexOf(true);
-  let anchor;
-  let count = 0;
-  for (const [index, [age, value]] of sample.entries()) {
-    const protectedRow = index >= sample.length - 2;
-    const protectedValue = protectedValues.some((item) => item === String(value)
-      || (typeof value === "number" && Number(item) === value));
-    const previous = eligible[index - 1] ? sample[index - 1][1] : undefined;
-    const remove = eligible[index] && (!simplify || (!protectedRow && (protectedValue
-      ? index !== lastInScope && String(previous) === String(value)
-      : states.includes(String(value)) ||
-      (index !== lastInScope && anchor !== undefined && (
-        value === anchor || (typeof value === "number" && typeof anchor === "number"
-          && Math.abs(value * 10 - anchor * 10) <= delta * 10)
-      ))
-    )));
-    if (simplify && eligible[index] && !remove) anchor = value;
-    if (remove) count++;
-    const point = document.createElement("li");
-    point.className = remove ? "example-remove" : "";
-    const valueLabel = typeof value === "number" ? [pct.format(value), unit].filter(Boolean).join(" ") : value;
-    const ageLabel = t("scheduleExampleAge", { age });
-    const label = textElement("span", valueLabel);
-    const marker = document.createElement("span");
-    marker.className = "example-marker";
-    const bars = document.createElement("span");
-    bars.className = "example-bars";
-    marker.append(drawIcon(remove ? "close" : "check"));
-    marker.title = `${ageLabel} · ${valueLabel} · ${t(remove ? "toDelete" : "sampleKeep")}`;
-    const height = typeof value === "number" && max > min ? 26 + 60 * (value - min) / (max - min) : 34;
-    marker.style.setProperty("--example-height", `${height}%`);
-    bars.append(marker);
-    point.append(label, bars, textElement("small", ageLabel), textElement("span", t(remove ? "toDelete" : "sampleKeep")));
-    point.lastElementChild.className = "visually-hidden";
-    chart.append(point);
+  const previousInput = $("schedule-previous-delta").value.trim().replace(",", ".");
+  const previousDelta = Number(previousInput);
+  const separate = simplify && previousInput && Number.isFinite(previousDelta) && previousDelta >= 0 && previousDelta !== delta;
+  const examples = separate ? [
+    { label: "scheduleCurrentDelta", threshold: delta },
+    { label: "schedulePreviousDelta", threshold: previousDelta },
+  ] : [{ threshold: delta }];
+  for (const { label, threshold } of examples) {
+    let anchor;
+    const rows = sample.map(([age, value], index) => {
+      const protectedRow = index >= sample.length - 2;
+      const protectedValue = protectedValues.some((item) => item === String(value)
+        || (typeof value === "number" && Number(item) === value));
+      const previous = eligible[index - 1] ? sample[index - 1][1] : undefined;
+      const candidate = eligible[index] && (!simplify || (!protectedRow && (protectedValue
+        ? index !== lastInScope && String(previous) === String(value)
+        : states.includes(String(value)) ||
+        (index !== lastInScope && anchor !== undefined && (
+          value === anchor || (typeof value === "number" && typeof anchor === "number"
+            && Math.abs(value * 10 - anchor * 10) <= threshold * 10)
+        ))
+      )));
+      if (simplify && eligible[index] && !candidate) anchor = value;
+      return { index, age, value, candidate };
+    });
+    const count = rows.filter((row) => row.candidate).length;
+    const overview = t(simplify ? "scheduleExampleSimplify" : "scheduleExamplePurge", {
+      count, kept: sample.length - count,
+    });
+    if (label) chart.append(textElement("h3", `${t(label)} · ${pct.format(threshold)}`));
+    const points = rows.map(({ index, value, candidate }) => ({ index, candidate,
+      value: typeof value === "number" ? value : null }));
+    if (points.some((point) => point.value !== null)) {
+      legend.hidden = false;
+      const canvas = document.createElement("canvas");
+      canvas.width = 850;
+      canvas.height = 205;
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", `${label ? t(label) + " · " : ""}${overview}`);
+      chart.append(canvas);
+      chartSample(canvas, points, true);
+    } else {
+      const list = document.createElement("ul");
+      list.className = "schedule-example-states";
+      for (const { age, value, candidate } of rows) {
+        const item = textElement("li", `${value} · ${t("scheduleExampleAge", { age })} · ${t(candidate ? "toDelete" : "sampleKeep")}`);
+        if (candidate) item.className = "example-remove";
+        list.append(item);
+      }
+      chart.append(list);
+    }
+    chart.append(textElement("p", overview));
   }
-  description.textContent = t(simplify ? "scheduleExampleSimplify" : "scheduleExamplePurge", {
-    count, kept: sample.length - count,
-  });
+  description.textContent = unit ?? "";
+
 }
 
 function scheduleEntityCell(item) {
@@ -2416,7 +2429,7 @@ function renderScheduleQueue() {
     }));
 }
 
-function renderSchedules() {
+function renderSchedules(updateList = true) {
   renderScheduleQueue();
   const globalToggle = $("schedule-global-toggle");
   const pauseKey = schedulesPaused ? "scheduleResumeAll" : "schedulePauseAll";
@@ -2474,37 +2487,44 @@ function renderSchedules() {
   $("schedule-overlap-hint").textContent = t({
     skip: "scheduleOverlapSkipHint", coalesce: "scheduleOverlapCoalesceHint", queue: "scheduleOverlapQueueHint",
   }[$("schedule-overlap").value]);
-  $("schedule-reset").hidden = !editingSchedule;
-  $("schedule-edit-banner").hidden = !editingSchedule;
+  $("schedule-add").disabled = !cleanupAllowed || scheduleBusy;
   const mode = duplicatingSchedule ? "scheduleCopyMode" : "scheduleEditMode";
-  const cancel = duplicatingSchedule ? "scheduleCancelCopy" : "scheduleCancelEdit";
-  if (editingSchedule) {
-    $("schedule-edit-title").textContent = t(mode, {
-      name: scheduleDisplayName(editingSchedule.name, editingSchedule.scope),
-    });
-  }
-  $("schedule-cancel-top").querySelector("span").textContent = t(cancel);
-  $("schedule-reset-label").textContent = t(cancel);
+  $("schedule-edit-title").textContent = editingSchedule ? t(mode, {
+    name: scheduleDisplayName(editingSchedule.name, editingSchedule.scope),
+  }) : t("scheduleNew");
+  $("schedule-reset-label").textContent = t(!editingSchedule ? "cancel"
+    : duplicatingSchedule ? "scheduleCancelCopy" : "scheduleCancelEdit");
+  $("schedule-form-status").hidden = !scheduleEditorError;
+  if (scheduleEditorError) $("schedule-form-status").textContent = t(scheduleEditorError.key, scheduleEditorError.values);
   $("schedule-submit-label").textContent = t(editingSchedule && !duplicatingSchedule ? "scheduleSaveChanges" : "scheduleSave");
-  renderScheduleList();
+  if (updateList) renderScheduleList();
 }
 
 function renderScheduleList() {
   const weekday = $("schedule-weekday");
   const terms = foldEntitySearch($("schedule-search").value.trim()).split(/\s+/).filter(Boolean);
-  const visible = terms.length ? schedules.filter((item) => {
+  syncChoiceButtons("schedule-sort");
+  const visible = schedules.filter((item) => {
     const entity = item.scope.entities;
     const haystack = foldEntitySearch([scheduleDisplayName(item.name, item.scope), entity,
       entityNames.get(entity) ?? ""].join(" "));
     return terms.every((term) => haystack.includes(term));
-  }) : schedules;
+  });
   $("schedule-no-results").hidden = !terms.length || Boolean(visible.length);
   if (!visible.length) {
     $("schedule-table").replaceChildren();
     return;
   }
+  const compareNames = (a, b) => scheduleDisplayName(a.name, a.scope)
+    .localeCompare(scheduleDisplayName(b.name, b.scope), language, { numeric: true, sensitivity: "base" });
+  const sort = $("schedule-sort").value;
+  visible.sort((a, b) => {
+    const difference = sort === "next" ? (a.due ?? Infinity) - (b.due ?? Infinity)
+      : sort === "created" ? (b.created ?? -Infinity) - (a.created ?? -Infinity) : 0;
+    return difference || compareNames(a, b);
+  });
   const recurrenceKeys = { once: "scheduleOnce", daily: "scheduleDaily", weekly: "scheduleWeekly", monthly: "scheduleMonthly" };
-  table("schedule-table", ["scheduleName", "entity", "operation", "scheduleRepeat", "scheduleNext", "historyActions"].map((key) => t(key)),
+  table("schedule-table", ["scheduleName", "entity", "operation", "scheduleRepeat", "scheduleNext", "scheduleCreated", "historyActions"].map((key) => t(key)),
     visible.map((item) => {
       const actions = document.createElement("div");
       actions.className = "history-actions";
@@ -2555,7 +2575,7 @@ function renderScheduleList() {
       next.append(textElement("span", item.enabled && item.due ? localDate(item.due) : t("scheduleInactive")));
       if (item.queued) next.append(queueBadge(t("scheduleQueuedCount", { count: item.queued })));
       return [name, scheduleEntityCell(item), `${t(operationKeys[item.scope.operation])} · ${scope}`,
-        recurrence, next, actions];
+        recurrence, next, item.created == null ? "—" : localDate(item.created), actions];
     }));
 }
 
@@ -2591,7 +2611,9 @@ function requestScheduleReadings(delay = 0) {
   }, delay);
 }
 
-function editSchedule(item, duplicate = false) {
+function editSchedule(item, duplicate = false, entity = "") {
+  if (!scheduleDialog.open) scheduleEditorTrigger = document.activeElement;
+  scheduleEditorError = undefined;
   editingSchedule = item;
   duplicatingSchedule = duplicate;
   scheduleForm.reset();
@@ -2612,7 +2634,10 @@ function editSchedule(item, duplicate = false) {
       $(`schedule-${name}`).value = value;
     }
   }
-  renderSchedules();
+  if (!item) $("schedule-entity").value = entity;
+  renderSchedules(false);
+  if (!scheduleDialog.open) scheduleDialog.showModal();
+  scheduleDialog.querySelector(".schedule-dialog-body").scrollTop = 0;
   requestScheduleReadings();
   $(duplicate ? "schedule-entity" : "schedule-name").focus();
 }
@@ -2639,11 +2664,12 @@ async function scheduleAction(payload) {
   const runButtons = () => document.querySelectorAll("[data-inventory-run]");
   for (const button of runButtons()) button.disabled = true;
   scheduleStatus = undefined;
+  if (payload.action === "save") scheduleEditorError = undefined;
   renderSchedules();
   try {
     const response = await postJson("./api/schedules", payload);
     if (typeof response.paused === "boolean") schedulesPaused = response.paused;
-    if (payload.action === "save" || (payload.action === "delete" && editingSchedule?.id === payload.id)) editSchedule();
+    if (payload.action === "save") scheduleDialog.close();
     if (["test", "test_current"].includes(payload.action)) {
       scheduleStatus = { key: "scheduleTestStarted" };
       waitForJob(response.job).then(async () => {
@@ -2676,7 +2702,9 @@ async function scheduleAction(payload) {
     await loadSchedules();
     refreshActive();
   } catch (error) {
-    scheduleStatus = { key: error.message, values: { detail: error.cause } };
+    const message = { key: error.message, values: { detail: error.cause } };
+    if (payload.action === "save" && scheduleDialog.open) scheduleEditorError = message;
+    else scheduleStatus = message;
   } finally {
     scheduleBusy = false;
     for (const button of runButtons()) button.disabled = false;
@@ -2696,7 +2724,7 @@ $("schedule-operation").addEventListener("change", () => {
 $("schedule-all-history").addEventListener("change", renderSchedules);
 $("schedule-entity").addEventListener("input", () => requestScheduleReadings(350));
 $("schedule-refresh-readings").addEventListener("click", () => requestScheduleReadings());
-for (const field of ["schedule-entity", "schedule-days", "schedule-delta", "schedule-state", "schedule-protected-values"]) {
+for (const field of ["schedule-entity", "schedule-days", "schedule-delta", "schedule-previous-delta", "schedule-state", "schedule-protected-values"]) {
   $(field).addEventListener("input", () => {
     renderScheduleExample();
     previewScheduleName();
@@ -2707,8 +2735,24 @@ $("schedule-current-repeat").addEventListener("change", renderSchedules);
 $("schedule-current-mode").addEventListener("change", renderSchedules);
 $("schedule-overlap").addEventListener("change", renderSchedules);
 $("schedule-search").addEventListener("input", renderScheduleList);
-$("schedule-reset").addEventListener("click", () => editSchedule());
-$("schedule-cancel-top").addEventListener("click", () => editSchedule());
+$("schedule-add").addEventListener("click", () => editSchedule());
+$("schedule-sort").addEventListener("change", renderScheduleList);
+for (const id of ["schedule-reset", "schedule-cancel-top"]) {
+  $(id).addEventListener("click", () => scheduleDialog.close());
+}
+scheduleDialog.addEventListener("cancel", (event) => {
+  if (scheduleBusy) event.preventDefault();
+});
+scheduleDialog.addEventListener("close", () => {
+  clearTimeout(scheduleReadingTimer);
+  scheduleReadingRequest?.abort();
+  editingSchedule = undefined;
+  duplicatingSchedule = false;
+  scheduleEditorError = undefined;
+  renderSchedules(false);
+  if (scheduleEditorTrigger?.isConnected) scheduleEditorTrigger.focus({ preventScroll: true });
+  else if (isTab("schedules")) $("schedule-add").focus({ preventScroll: true });
+});
 scheduleForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const operation = $("schedule-operation").value;
@@ -2840,10 +2884,7 @@ function renderEasyCandidates() {
     const linked = schedules.filter((schedule) => schedule.scope.entities === row.entity);
     const actions = document.createElement("div");
     actions.className = "history-actions";
-    const calendar = scheduleCalendar(linked, () => {
-      openInventorySchedule(row.entity, linked);
-      $("easy-tool").scrollIntoView({ block: "start" });
-    });
+    const calendar = scheduleCalendar(linked, () => openInventorySchedule(row.entity, linked));
     calendar.disabled = !cleanupAllowed;
     actions.append(calendar);
     if (linked.length === 1 && cleanupAllowed) actions.append(inventoryRunSchedule(linked[0]));
@@ -2985,6 +3026,7 @@ function syncChoiceButtons(id) {
 addChoiceButtons("operation", "selectOperation", { report: "disk", simplify: "chart", remove: "filter", purge: "trash" });
 addChoiceButtons("summary-measure", "summaryMeasure", { logical_bytes: "disk", stored_bytes: "layers" });
 addChoiceButtons("inventory-order", "inventorySort", { entity: "list", entries: "size3", size: "disk" }, true);
+addChoiceButtons("schedule-sort", "inventorySort", { name: "list", next: "calendar", created: "clock" });
 addChoiceButtons("schedule-operation", "operation", { simplify: "chart", purge: "trash" });
 for (const id of ["schedule-repeat", "schedule-current-repeat"]) {
   addChoiceButtons(id, "scheduleRepeat", { once: "calendarCheck", daily: "clock", weekly: "calendar", monthly: "calendar" });

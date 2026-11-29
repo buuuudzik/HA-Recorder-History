@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.10
+
+- Put the schedule list first and move schedule editing to a dialog.
+- Sort schedules by name, next run, or creation date.
+- Compare original and retained sample readings, with separate charts for different yearly thresholds.
+
 ## 0.10.9
 
 - Round the size with sharing in the entity inventory.

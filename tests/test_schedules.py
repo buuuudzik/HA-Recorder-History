@@ -108,6 +108,9 @@ class ScheduleTest(unittest.TestCase):
             self.assertEqual(other["rule"], original["rule"])
             self.assertEqual(other["overlap"], original["overlap"])
             self.assertEqual(store.get(original["id"])["name"], "Original")
+            self.assertGreater(original["created"], 0)
+            updated = store.save({"id": original["id"], "scope": scope, "rule": rule, "name": "Renamed"})
+            self.assertEqual(updated["created"], original["created"])
 
     def test_global_pause_persists_and_holds_schedule_queue(self):
         with tempfile.TemporaryDirectory() as directory:

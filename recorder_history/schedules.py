@@ -164,7 +164,8 @@ class Schedules:
             raise RequestError("invalidScheduleTime")
         identifier = existing["id"] if existing else uuid4().hex
         enabled = existing["enabled"] if existing else True
-        definition = {"name": name.strip(), "rule": primary, "current_rule": alternate, "scope": options, "overlap": overlap}
+        created = existing.get("created") if existing else time.time()
+        definition = {"created": created, "name": name.strip(), "rule": primary, "current_rule": alternate, "scope": options, "overlap": overlap}
         with self.history.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if existing is None or existing["scope"]["entities"] != entities[0]:
