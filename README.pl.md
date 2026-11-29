@@ -4,7 +4,9 @@
 
 [English](README.md)
 
-Panel dla Home Assistant OS do raportowania rozmiaru historii encji, analizy duplikatów według zadanej delty i usuwania wybranych stanów z bazy Recorder w SQLite lub MariaDB.
+Recorder zapisuje historię, z której korzystają panele Home Assistant. Im więcej danych zapisujesz, tym szybciej rośnie baza i tym trudniej ustalić, co zajmuje w niej najwięcej miejsca. **Recorder History pomaga zdecydować, które dane warto zachować, na jak długo i ile miejsca można odzyskać.**
+
+Sprawdź, które encje zajmują najwięcej miejsca, zobacz efekt deduplikacji przy wybranym progu i zaplanuj czyszczenie z osobnymi regułami dla nowszych i starszych danych. Panel obsługuje SQLite i MariaDB w Home Assistant OS (amd64 i aarch64).
 
 ### Demo
 

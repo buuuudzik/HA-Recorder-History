@@ -4,7 +4,9 @@
 
 ## Recorder History
 
-Recorder History adds a Home Assistant OS dashboard for measuring entity history and attributes, finding duplicate readings, scheduling cleanup, and reclaiming disk space. It supports SQLite and MariaDB on amd64 and aarch64.
+Home Assistant’s Recorder keeps the history behind your dashboards. The more you record, the faster that history grows and the harder it gets to see what’s taking up space. **Recorder History helps you decide what’s worth keeping, how long to keep it, and how much space you can reclaim.**
+
+See which entities use the most space, preview deduplication at a threshold you choose, and schedule cleanup with different rules for recent and older data. The dashboard supports SQLite and MariaDB on Home Assistant OS (amd64 and aarch64).
 
 ### Demo
 
