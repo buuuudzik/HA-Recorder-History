@@ -290,22 +290,24 @@ dialog::backdrop { background: #06171999; }
 [data-size-mark="small"] { --mark-ink: var(--small-ink); --mark-soft: var(--small-soft); }
 [data-size-mark="medium"] { --mark-ink: var(--medium-ink); --mark-soft: var(--medium-soft); }
 [data-size-mark="large"] { --mark-ink: var(--large-ink); --mark-soft: var(--large-soft); }
-#inventory-table .inventory-size-picker {
-  position: relative;
-  min-width: var(--control-height, 2rem);
+#inventory-table .inventory-size-picker,
+.inventory-size-palette .icon-button[aria-pressed="true"] {
   color: var(--mark-ink, var(--accent-ink));
   background: var(--mark-soft, var(--accent-soft));
 }
-.inventory-size-picker select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
+.inventory-size-palette {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: .35rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 .45rem 1.5rem #0003;
 }
-.inventory-size-picker select:disabled { cursor: wait; }
-.inventory-size-picker:focus-within { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.inventory-size-palette:popover-open { display: flex; gap: .3rem; }
+.inventory-size-palette .icon-button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px currentColor; }
 #inventory-table .inventory-has-schedule {
   color: var(--accent-ink);
   background: var(--accent-soft);
@@ -484,3 +486,28 @@ dialog::backdrop { background: #06171999; }
   background: var(--muted-surface);
 }
 .inventory-size-picker { border-radius: .5rem; }
+
+
+.inventory-size-filter-field { display: grid; gap: .25rem; }
+#inventory-size-filter-title {
+  color: var(--muted);
+  font-size: .76rem;
+  font-weight: 650;
+}
+.choice-field { min-width: 0; }
+.choice-field > span { display: block; margin-bottom: .25rem; font-weight: 650; }
+.choice-buttons { display: flex; flex-wrap: wrap; gap: .3rem; }
+.choice-buttons .icon-button {
+  padding-inline: .55rem;
+  text-align: start;
+  font-size: .86rem;
+  line-height: 1.25;
+  background: var(--muted-surface);
+  color: var(--muted);
+}
+.choice-buttons .icon-button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.choice-buttons-compact .icon-button { padding-inline: .35rem; }

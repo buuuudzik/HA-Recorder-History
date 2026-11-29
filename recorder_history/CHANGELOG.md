@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.10.2
+
+- Add an icon palette for size marks and label the inventory size filters.
+- Use visible buttons for inventory sorting, analysis choices, chart measures, and schedule options.
+
 ## 0.10.1
 
 - Simplify inventory size marking and filters, highlight linked schedules, and remove baseline comparisons.

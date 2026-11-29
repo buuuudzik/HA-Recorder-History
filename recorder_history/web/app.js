@@ -11,6 +11,10 @@ const iconPaths = {
   calendarCheck: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 15l3 3 5-5",
   question: "M9 8a3 3 0 1 1 5 2l-1.6 1.4a2 2 0 0 0-.4 1.6 M12 17h.01",
   calendar: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 14h2 M14 14h2 M8 17h2",
+  disk: "M5 6a7 3 0 1 0 14 0A7 3 0 1 0 5 6z M5 6v12a7 3 0 0 0 14 0V6 M5 12a7 3 0 0 0 14 0",
+  layers: "M12 4l8 5-8 5-8-5z M4 13l8 5 8-5 M4 17l8 5 8-5",
+  list: "M9 6h11 M9 12h11 M9 18h11 M4 6h1 M4 12h1 M4 18h1",
+  clock: "M12 7v5l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
   chart: "M4 4v16h16 M7 14l4-4 3 2 5-6",
   check: "M5 12l4 4L19 6",
   edit: "M4 20l1-5L16 4l4 4L9 19z M14 6l4 4",
@@ -132,6 +136,7 @@ function applyLanguage(selected) {
     element.setAttribute("aria-label", t(element.dataset.ariaLabel));
   }
   for (const field of document.querySelectorAll("[data-placeholder]")) field.placeholder = t(field.dataset.placeholder);
+  syncChoiceButtons("inventory-order");
   renderInventory();
   renderSummary();
   renderRepack();
@@ -170,6 +175,7 @@ function bytes(value) {
 }
 
 function showOperation() {
+  syncChoiceButtons("operation");
   const operation = $("operation").value;
   $("delta-settings").hidden = operation !== "simplify";
   $("state-settings").hidden = operation !== "remove";
@@ -768,6 +774,7 @@ function render({ payload, result, cleanup, archived = false }) {
 function setBusy(value) {
   busy = value;
   for (const field of form.elements) field.disabled = value;
+  syncChoiceButtons("operation");
   if (!value) showOperation();
   updateDatePresets();
   $("delete").disabled = value;
@@ -1428,21 +1435,78 @@ function renderInventoryProgress() {
   } else bar.removeAttribute("value");
 }
 
-function inventorySizePicker(row) {
-  const picker = document.createElement("span");
-  picker.className = "icon-button inventory-size-picker";
-  picker.dataset.sizeMark = row.mark;
-  const select = document.createElement("select");
-  for (const mark of Object.keys(inventorySizes)) {
-    select.add(new Option(t(mark === "none" ? "inventorySizeUnknown" : `${mark}SizeBadge`), mark));
-  }
-  select.value = row.mark;
-  labelIcon(select, t("inventorySizeLabel"));
-  select.disabled = updatingMarkedEntities.has(row.entity);
-  select.addEventListener("change", () => setSizeMark(row.entity, select));
-  picker.append(drawIcon(inventorySizes[row.mark]), select);
-  return picker;
+const sizePalette = $("inventory-size-palette");
+let sizePaletteAnchor;
+
+function inventorySizeLabel(mark) {
+  return mark === "none" ? "inventorySizeUnknown" : `${mark}SizeBadge`;
 }
+
+function inventorySizePicker(row) {
+  const button = iconButton(inventorySizes[row.mark], "inventorySizeLabel", (anchor) => {
+    if (sizePalette.matches(":popover-open") && sizePaletteAnchor === anchor) {
+      sizePalette.hidePopover();
+      return;
+    }
+    sizePaletteAnchor?.setAttribute("aria-expanded", "false");
+    sizePaletteAnchor = anchor;
+    labelIcon(sizePalette, t("inventorySizeLabel"));
+    sizePalette.replaceChildren(...Object.entries(inventorySizes).map(([mark, icon]) => {
+      const choice = iconButton(icon, inventorySizeLabel(mark), () => {
+        sizePalette.hidePopover();
+        anchor.focus();
+        if (mark !== row.mark) setSizeMark(row.entity, mark, anchor);
+      });
+      choice.dataset.sizeMark = mark;
+      choice.setAttribute("aria-pressed", String(row.mark === mark));
+      return choice;
+    }));
+    if (!sizePalette.matches(":popover-open")) sizePalette.showPopover();
+    const rect = anchor.getBoundingClientRect();
+    const width = sizePalette.offsetWidth, height = sizePalette.offsetHeight;
+    const below = rect.bottom + 6;
+    sizePalette.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, rect.right - width))}px`;
+    sizePalette.style.top = `${below + height <= innerHeight - 8 ? below : Math.max(8, rect.top - height - 6)}px`;
+    anchor.setAttribute("aria-expanded", "true");
+    sizePalette.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  });
+  button.classList.add("inventory-size-picker");
+  button.dataset.sizeMark = row.mark;
+  labelIcon(button, `${t("inventorySizeLabel")} · ${t(inventorySizeLabel(row.mark))}`);
+  button.setAttribute("aria-controls", sizePalette.id);
+  button.setAttribute("aria-expanded", "false");
+  button.disabled = updatingMarkedEntities.has(row.entity);
+  return button;
+}
+
+sizePalette.addEventListener("toggle", ({ newState }) => {
+  if (newState === "closed") {
+    sizePaletteAnchor?.setAttribute("aria-expanded", "false");
+    sizePaletteAnchor = undefined;
+  }
+});
+sizePalette.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    sizePalette.hidePopover();
+    sizePaletteAnchor?.focus({ preventScroll: true });
+    return;
+  }
+  const buttons = [...sizePalette.children];
+  const index = buttons.indexOf(document.activeElement);
+  const next = { ArrowLeft: (index + buttons.length - 1) % buttons.length,
+    ArrowRight: (index + 1) % buttons.length, Home: 0, End: buttons.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  buttons[next].focus({ preventScroll: true });
+});
+
+function closeSizePalette() {
+  if (sizePalette.matches(":popover-open")) sizePalette.hidePopover();
+}
+
+window.addEventListener("resize", closeSizePalette);
+window.addEventListener("scroll", closeSizePalette, true);
 
 let extremaAnchor;
 let extremaRequest = 0;
@@ -1508,6 +1572,7 @@ window.addEventListener("resize", closeExtrema);
 window.addEventListener("scroll", closeExtrema, true);
 
 function renderInventory() {
+  closeSizePalette();
   renderInventorySizeFilters();
   closeExtrema();
   $("inventory-status").textContent = inventoryError ? t(inventoryError.key, inventoryError.values)
@@ -1620,14 +1685,14 @@ async function scanInventory(mode) {
   }
 }
 
-async function setSizeMark(entity, select) {
+async function setSizeMark(entity, mark, anchor) {
   if (updatingMarkedEntities.has(entity)) return;
   updatingMarkedEntities.add(entity);
   inventoryError = undefined;
   inventorySummary = undefined;
   try {
-    select.disabled = true;
-    await postJson("./api/inventory/mark", { entity, mark: select.value });
+    anchor.disabled = true;
+    await postJson("./api/inventory/mark", { entity, mark });
   } catch (error) {
     inventoryError = { key: error.message };
   } finally {
@@ -1721,9 +1786,8 @@ $("inventory-search").addEventListener("input", inventoryFilterChanged);
 $("inventory-order").addEventListener("change", inventoryFilterChanged);
 function renderInventorySizeFilters() {
   const group = $("inventory-size-filter");
-  group.setAttribute("aria-label", t("inventorySizeFilter"));
   for (const [mark, icon] of Object.entries(inventorySizes)) {
-    const key = mark === "none" ? "inventorySizeUnknown" : `${mark}SizeBadge`;
+    const key = inventorySizeLabel(mark);
     const existing = group.querySelector(`[data-size-mark="${mark}"]`);
     if (existing) {
       labelIcon(existing, t(key));
@@ -1759,6 +1823,7 @@ function updateSummaryControls() {
 }
 
 function renderSummary() {
+  syncChoiceButtons("summary-measure");
   updateSummaryControls();
   $("summary-database").hidden = !databaseFootprint;
   if (databaseFootprint) {
@@ -2313,6 +2378,9 @@ function renderSchedules() {
       $(`${prefix}-${field}`).disabled = !cleanupAllowed || scheduleBusy || !visible;
     }
   }
+  for (const id of ["schedule-operation", "schedule-repeat", "schedule-current-repeat", "schedule-overlap"]) {
+    syncChoiceButtons(id);
+  }
   $("schedule-overlap-hint").textContent = t({
     skip: "scheduleOverlapSkipHint", coalesce: "scheduleOverlapCoalesceHint", queue: "scheduleOverlapQueueHint",
   }[$("schedule-overlap").value]);
@@ -2724,6 +2792,60 @@ for (const button of document.querySelectorAll("[data-easy-tab]")) {
     $("easy-tool").scrollIntoView({ block: "start" });
   });
 }
+
+const choiceButtons = new Map();
+
+function addChoiceButtons(id, label, icons, compact = false) {
+  const field = $(id);
+  const group = document.createElement("div");
+  group.className = compact ? "choice-buttons choice-buttons-compact" : "choice-buttons";
+  group.setAttribute("role", "group");
+  if (field.hasAttribute("aria-describedby")) group.setAttribute("aria-describedby", field.getAttribute("aria-describedby"));
+  for (const option of field.options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "icon-button";
+    const icon = icons[option.value];
+    if (icon) setButtonIcon(button, icon);
+    if (!compact) {
+      const caption = document.createElement("span");
+      caption.dataset.i18n = option.dataset.i18n;
+      button.append(caption);
+    }
+    button.addEventListener("click", () => {
+      if (field.value !== option.value) {
+        field.value = option.value;
+        syncChoiceButtons(id);
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    group.append(button);
+  }
+  field.hidden = true;
+  field.after(group);
+  choiceButtons.set(id, { group, label });
+}
+
+function syncChoiceButtons(id) {
+  const { group, label } = choiceButtons.get(id);
+  const field = $(id);
+  group.setAttribute("aria-label", t(label));
+  for (const [index, button] of [...group.children].entries()) {
+    const option = field.options[index];
+    labelIcon(button, t(option.dataset.i18n));
+    button.setAttribute("aria-pressed", String(field.value === option.value));
+    button.disabled = field.disabled || option.disabled;
+  }
+}
+
+addChoiceButtons("operation", "selectOperation", { report: "disk", simplify: "chart", remove: "filter", purge: "trash" });
+addChoiceButtons("summary-measure", "summaryMeasure", { logical_bytes: "disk", stored_bytes: "layers" });
+addChoiceButtons("inventory-order", "inventorySort", { entity: "list", entries: "size3", size: "disk" }, true);
+addChoiceButtons("schedule-operation", "operation", { simplify: "chart", purge: "trash" });
+for (const id of ["schedule-repeat", "schedule-current-repeat"]) {
+  addChoiceButtons(id, "scheduleRepeat", { once: "calendarCheck", daily: "clock", weekly: "calendar", monthly: "calendar" });
+}
+addChoiceButtons("schedule-overlap", "scheduleOverlap", { skip: "close", coalesce: "check", queue: "list" });
 
 for (const button of document.querySelectorAll("[data-icon]")) setButtonIcon(button, button.dataset.icon);
 const detectedLanguage = homeAssistantLanguage();

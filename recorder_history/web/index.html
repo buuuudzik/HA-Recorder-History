@@ -45,6 +45,7 @@
       <button id="tab-history" role="tab" type="button" aria-selected="false" aria-controls="panel-history"
         tabindex="-1" data-i18n="historyTitle">Operation history</button>
     </div>
+    <div id="inventory-size-palette" class="inventory-size-palette" popover="auto" role="group"></div>
     <div id="inventory-extrema-tooltip" class="inventory-extrema-tooltip" role="tooltip" aria-live="polite" hidden></div>
     <p id="clipboard-status" class="visually-hidden" role="status"></p>
     <div id="panel-analysis" class="tab-panel" role="tabpanel" aria-labelledby="tab-analysis" hidden>
@@ -210,7 +211,10 @@
             <option value="entries" data-i18n="entries">Entries</option>
             <option value="size" data-i18n="logicalSize">Logical size</option>
           </select>
-          <div id="inventory-size-filter" role="group"></div>
+          <div class="inventory-size-filter-field">
+            <span id="inventory-size-filter-title" data-i18n="inventorySizeFilterTitle">Entity size</span>
+            <div id="inventory-size-filter" role="group" aria-labelledby="inventory-size-filter-title"></div>
+          </div>
           <label class="checkbox-label"><input type="checkbox" id="only-missing"> <span data-i18n="inventoryOnlyMissing">To analyze</span></label>
         </div>
         <div id="inventory-progress" hidden>
@@ -288,10 +292,10 @@
                   <button id="schedule-refresh-readings" class="icon-button" type="button"
                     data-icon="refresh" data-tooltip="scheduleRefreshReadings"></button>
                 </div>
-                <label class="schedule-wide"><span data-i18n="operation">Operation</span><select id="schedule-operation">
+                <div class="choice-field schedule-wide"><span data-i18n="operation">Operation</span><select id="schedule-operation">
                   <option value="simplify" data-i18n="scheduleSimplify">Deduplicate measurements</option>
                   <option value="purge" data-i18n="schedulePurge">Delete old entries</option>
-                </select></label>
+                </select></div>
                 <label id="schedule-all-field" class="checkbox-label schedule-wide">
                   <input id="schedule-all-history" type="checkbox"><span data-i18n="scheduleAllDedupe">Deduplicate all history</span>
                 </label>
@@ -312,10 +316,10 @@
               <legend><span class="schedule-heading" data-icon="calendar"><span data-i18n="scheduleTiming">When to run</span></span></legend>
               <div class="schedule-fields">
                 <p class="hint schedule-wide" data-i18n="scheduleFullMode"></p>
-                <label><span data-i18n="scheduleRepeat">Frequency</span><select id="schedule-repeat">
+                <div class="choice-field"><span data-i18n="scheduleRepeat">Frequency</span><select id="schedule-repeat">
                   <option value="once" data-i18n="scheduleOnce">Once</option><option value="daily" data-i18n="scheduleDaily">Daily</option>
                   <option value="weekly" data-i18n="scheduleWeekly">Weekly</option><option value="monthly" data-i18n="scheduleMonthly">Monthly</option>
-                </select></label>
+                </select></div>
                 <label><span data-i18n="scheduleTime">Time</span><input id="schedule-time" type="time" value="03:00" required></label>
                 <label id="schedule-date-field" class="schedule-wide"><span data-i18n="scheduleDate">Date</span><input id="schedule-date" type="date"></label>
                 <label id="schedule-weekday-field" class="schedule-wide" hidden><span data-i18n="scheduleWeekday">Day of week</span><select id="schedule-weekday"></select></label>
@@ -324,22 +328,22 @@
                   <input id="schedule-current-mode" type="checkbox"><span data-i18n="scheduleEnableCurrent"></span>
                 </label>
                 <div id="schedule-current-fields" class="schedule-fields schedule-wide" hidden>
-                  <label><span data-i18n="scheduleRepeat"></span><select id="schedule-current-repeat">
+                  <div class="choice-field"><span data-i18n="scheduleRepeat"></span><select id="schedule-current-repeat">
                     <option value="once" data-i18n="scheduleOnce"></option><option value="daily" data-i18n="scheduleDaily"></option>
                     <option value="weekly" data-i18n="scheduleWeekly"></option><option value="monthly" data-i18n="scheduleMonthly"></option>
-                  </select></label>
+                  </select></div>
                   <label><span data-i18n="scheduleTime"></span><input id="schedule-current-time" type="time" value="04:00"></label>
                   <label id="schedule-current-date-field" class="schedule-wide"><span data-i18n="scheduleDate"></span><input id="schedule-current-date" type="date"></label>
                   <label id="schedule-current-weekday-field" class="schedule-wide" hidden><span data-i18n="scheduleWeekday"></span><select id="schedule-current-weekday"></select></label>
                   <label id="schedule-current-monthday-field" class="schedule-wide" hidden><span data-i18n="scheduleMonthday"></span><input id="schedule-current-monthday" type="number" min="1" max="31" value="1"></label>
                 </div>
-                <label class="schedule-wide"><span data-i18n="scheduleOverlap">Repeated requests for this schedule</span>
+                <div class="choice-field schedule-wide"><span data-i18n="scheduleOverlap">Repeated requests for this schedule</span>
                   <select id="schedule-overlap" aria-describedby="schedule-overlap-hint">
                     <option value="skip" data-i18n="scheduleOverlapSkip">Skip duplicates</option>
                     <option value="coalesce" data-i18n="scheduleOverlapCoalesce" selected>Keep one waiting run</option>
                     <option value="queue" data-i18n="scheduleOverlapQueue">Queue every run</option>
                   </select>
-                </label>
+                </div>
               </div>
               <p class="hint" id="schedule-overlap-hint"></p>
               <p class="hint" id="schedule-zone"></p>
