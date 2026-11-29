@@ -6,6 +6,33 @@
 
 Recorder History adds a Home Assistant OS dashboard for measuring entity history and attributes, finding duplicate readings, scheduling cleanup, and reclaiming disk space. It supports SQLite and MariaDB on amd64 and aarch64.
 
+### Demo
+
+<details>
+<summary>Watch the Recorder History demo (GIF, 19 MB)</summary>
+
+![Animated demo of the Recorder History dashboard](docs/media/recorder-history-demo.gif)
+
+</details>
+
+### Quick start
+
+The screenshots below use example data.
+
+1. **Measure history.** In **Easy Mode**, select **Analyze all entities**. On later visits, use **Find and measure missing entities** to extend the inventory, or **Refresh all** if measurements are old.
+
+   ![Easy Mode showing measurement coverage, the largest entities, and today's free disk space](docs/media/easy-mode.png)
+
+2. **Choose an entity to clean up.** In **Entity inventory**, sort by **Logical size** or **Entries**. Use the calendar with a plus to create a schedule or the checked calendar to edit one. The play button offers the available run modes.
+
+   ![Entity inventory with a schedule's run modes open](docs/media/entity-inventory.png)
+
+3. **Review the effect before running a cleanup.** In the schedule editor, set the delta and how many days to retain. The sample charts compare the original values in gray with the values retained after cleanup in red. Use **Test without deleting** in **Schedules** to preview the effect on actual history. When you are ready, run the appropriate mode and check **Operation history**.
+
+   ![Schedule editor comparing original and retained sample readings for two yearly deltas](docs/media/schedule-preview.png)
+
+4. **Reclaim disk space after cleanup.** In **Easy Mode**, select **Recalculate estimate**. If there is space to reclaim, open **Maintenance**, check the available disk space, and choose the appropriate optimization.
+
 ### Install from the app store
 
 1. Copy this repository’s URL.

@@ -6,6 +6,33 @@
 
 Panel dla Home Assistant OS do raportowania rozmiaru historii encji, analizy duplikatów według zadanej delty i usuwania wybranych stanów z bazy Recorder w SQLite lub MariaDB.
 
+### Demo
+
+<details>
+<summary>Obejrzyj demo Recorder History (GIF, 19 MB)</summary>
+
+![Animowane demo panelu Recorder History](docs/media/recorder-history-demo.gif)
+
+</details>
+
+### Pierwsze kroki
+
+Zrzuty poniżej pokazują dane przykładowe.
+
+1. **Zmierz historię.** W **Easy Mode** kliknij **Przeanalizuj wszystkie encje**. Później użyj **Sprawdź brakujące encje**, aby uzupełnić wykaz, lub **Odśwież wszystkie**, jeśli pomiary są stare.
+
+   ![Easy Mode pokazuje kompletność analizy, największe encje i dzisiejsze wolne miejsce na dysku](docs/media/easy-mode.png)
+
+2. **Wybierz encję do czyszczenia.** W **Wykazie encji** sortuj po **Rozmiarze logicznym** lub **Wpisach**. Kalendarz z plusem tworzy harmonogram, a kalendarz z haczykiem otwiera edycję. Przycisk ▶ pokazuje dostępne tryby uruchomienia.
+
+   ![Wykaz encji z otwartym menu trybów uruchomienia harmonogramu](docs/media/entity-inventory.png)
+
+3. **Sprawdź efekt czyszczenia.** W edytorze ustaw deltę i liczbę dni do zachowania. Na przykładowych wykresach szara linia pokazuje oryginalne odczyty, a czerwona te, które zostaną po czyszczeniu. Użyj przycisku **Test bez usuwania** w zakładce **Harmonogramy**, aby sprawdzić efekt na faktycznej historii. Po przejrzeniu wyniku uruchom odpowiedni tryb i sprawdź **Historię operacji**.
+
+   ![Edytor harmonogramu porównuje oryginalne i zachowane odczyty dla dwóch delt rocznych](docs/media/schedule-preview.png)
+
+4. **Odzyskaj miejsce po czyszczeniu.** W **Easy Mode** kliknij **Przelicz szacunek**. Jeśli jest miejsce do odzyskania, otwórz **Konserwację**, sprawdź zapas na dysku i wybierz odpowiednią optymalizację.
+
 ### Instalacja ze sklepu
 
 1. Skopiuj adres URL tego repozytorium.
