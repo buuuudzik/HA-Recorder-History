@@ -428,7 +428,7 @@ class Handler(BaseHTTPRequestHandler):
         params = parse_qs(query)
         offset = params.get("offset", ["0"])[0]
         search = params.get("search", [""])[0]
-        order = params.get("order", ["entity"])[0]
+        order = params.get("order", ["size"])[0]
         size = params.get("size", ["regular"])[0]
         if not offset.isascii() or not offset.isdecimal() or len(offset) > 9:
             self.send_json(400, {"error": "invalidData"})

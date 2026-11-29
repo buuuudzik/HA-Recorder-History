@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.17
+
+- Sort the entity inventory by logical size by default.
+
 ## 0.10.16
 
 - Save and request a schedule run directly from the editor.

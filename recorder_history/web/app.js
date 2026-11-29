@@ -1792,7 +1792,7 @@ function renderInventory() {
 }
 
 function inventoryFilters() {
-  return { search: $("inventory-search").value.trim(), order: $("inventory-order").value || "entity",
+  return { search: $("inventory-search").value.trim(), order: $("inventory-order").value || "size",
     size: [...$("inventory-size-filter").querySelectorAll('[aria-pressed="true"]')]
       .map((button) => button.dataset.sizeMark).join(",") || "empty", pending: $("only-missing").checked };
 }

@@ -161,7 +161,7 @@ class Inventory:
             raise RequestError("invalidData")
         condition, pattern, order_by = self.filter_sql(
             filters.get("search", ""), filters.get("pending", False),
-            filters.get("order", "entity"), filters.get("size", "regular")
+            filters.get("order", "size"), filters.get("size", "regular")
         )
         with self.history.connect() as db:
             return [row["entity"] for row in db.execute(f"""
