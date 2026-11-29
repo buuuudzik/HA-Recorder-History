@@ -2741,6 +2741,15 @@ async function loadEasyCandidates() {
   renderEasyCandidates();
 }
 
+function shortEntryCount(count) {
+  if (count < 1000) return num.format(count);
+  const [unit, suffix] = count >= 1e9 ? [1e9, "B"] : count >= 1e6 ? [1e6, "M"] : [1e3, "k"];
+  const scaled = count / unit;
+  const step = scaled >= 100 ? 10 : scaled >= 10 ? 1 : 0.1;
+  const floor = Math.floor(count / (unit * step)) * step;
+  return `${count > Math.round(floor * unit) ? ">" : ""}${num.format(floor)}${suffix}`;
+}
+
 function renderEasyCandidates() {
   const container = $("easy-candidates");
   if (!easyCandidates) {
@@ -2776,7 +2785,17 @@ function renderEasyCandidates() {
       const detail = recovery ? `${value} · ${t("historyDateScope", {
         start: row.start == null ? "—" : localDate(row.start), end: row.end == null ? "—" : localDate(row.end),
       })}` : value;
-      item.append(button, textElement("small", detail));
+      const measurement = textElement("small", detail);
+      if (!recovery && Number.isSafeInteger(row.entries) && row.entries >= 0) {
+        const exact = t("easyEntryCount", { count: num.format(row.entries) });
+        const count = textElement("span", shortEntryCount(row.entries));
+        count.title = exact;
+        count.setAttribute("aria-hidden", "true");
+        const accessibleCount = textElement("span", exact);
+        accessibleCount.className = "visually-hidden";
+        measurement.append(" · ", count, accessibleCount);
+      }
+      item.append(button, measurement);
       list.append(item);
     }
   }

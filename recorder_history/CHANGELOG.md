@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.10.4
+
+- Show compact entry counts next to measured entity sizes in Easy Mode.
+
 ## 0.10.3
 
 - Choose a schedule run mode directly from the entity inventory.
