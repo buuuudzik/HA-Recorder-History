@@ -103,6 +103,22 @@ class Server(ThreadingHTTPServer):
             except (RequestError, sqlite3.Error):
                 logging.exception("Could not start a scheduled cleanup")
 
+    def request_schedule_run(self, schedule, all_history=False, current_year=False):
+        active = self.get_active()
+        paused = self.schedules.paused()
+        if not paused:
+            self.schedules.collect_due(time.time(), active.schedule_id if active else None,
+                                       active.current_year if active else False)
+        queued_id = self.schedules.request(schedule, active.schedule_id if active else None, all_history,
+                                            current_year, active.current_year if active else False)
+        if queued_id is None:
+            return {"skipped": True}
+        if active is None and not paused:
+            entry = self.schedules.head()
+            if entry and entry[1] == queued_id:
+                return {"job": self.launch_schedule(*entry)}
+        return {"queued": True, "paused": True} if paused else {"queued": True}
+
     def schedule_action(self, payload):
         action = payload.get("action")
         with self.lock:
@@ -117,7 +133,19 @@ class Server(ThreadingHTTPServer):
             if action == "save":
                 if not self.cleanup:
                     raise RequestError("cleanupForbidden")
-                return {"schedule": self.schedules.save(payload)}
+                if "run_now" in payload and type(payload["run_now"]) is not bool:
+                    raise RequestError("invalidData")
+                schedule = self.schedules.save(payload)
+                response = {"schedule": schedule}
+                if payload.get("run_now"):
+                    try:
+                        response.update(self.request_schedule_run(schedule))
+                    except RequestError as error:
+                        response["run_error"] = str(error)
+                    except sqlite3.Error:
+                        logging.exception("Could not request the run after saving schedule %s", schedule["id"])
+                        response["run_error"] = "historyError"
+                return response
             if action == "test_draft":
                 scope = self.schedules.cleanup_scope(payload.get("scope"))
                 zone = payload.get("timezone")
@@ -141,20 +169,7 @@ class Server(ThreadingHTTPServer):
                 all_history = action == "run_all"
                 if all_history and schedule["scope"]["operation"] != "simplify":
                     raise RequestError("scheduleAllSimplifyOnly")
-                active = self.get_active()
-                paused = self.schedules.paused()
-                if not paused:
-                    self.schedules.collect_due(time.time(), active.schedule_id if active else None,
-                                               active.current_year if active else False)
-                queued_id = self.schedules.request(schedule, active.schedule_id if active else None, all_history,
-                                                    current_year, active.current_year if active else False)
-                if queued_id is None:
-                    return {"skipped": True}
-                if active is None and not paused:
-                    entry = self.schedules.head()
-                    if entry and entry[1] == queued_id:
-                        return {"job": self.launch_schedule(*entry)}
-                return {"queued": True, "paused": True} if paused else {"queued": True}
+                return self.request_schedule_run(schedule, all_history, current_year)
             if action in ("pause", "resume"):
                 if action == "resume" and not self.cleanup:
                     raise RequestError("cleanupForbidden")

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.16
+
+- Save and request a schedule run directly from the editor.
+
 ## 0.10.15
 
 - Use in-app confirmation dialogs and show queued and running schedule progress in the entity inventory.

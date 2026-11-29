@@ -2797,7 +2797,9 @@ async function scheduleAction(payload) {
         renderSchedules();
       });
     }
-    if (["run", "run_all", "run_current"].includes(payload.action)) {
+    if (payload.action === "save" && payload.run_now && response.run_error) {
+      scheduleStatus = { key: "scheduleSaveRunError", values: { reason: t(response.run_error) } };
+    } else if (payload.run_now || ["run", "run_all", "run_current"].includes(payload.action)) {
       scheduleStatus = { key: response.skipped ? "scheduleRunSkipped" : response.queued ? (response.paused ? "scheduleRunHeld" : "scheduleRunQueued") : "scheduleStarted" };
       if (response.job) waitForJob(response.job).catch(() => {}).finally(() => {
         if (currentTab === "easy") {
@@ -2808,6 +2810,11 @@ async function scheduleAction(payload) {
         refreshActive();
         loadSchedules();
       });
+    }
+    if (payload.action === "save" && payload.run_now && scheduleStatus && !isTab("schedules")) {
+      const feedback = $(currentTab === "easy" ? "easy-schedule-feedback" : "inventory-schedule-feedback");
+      feedback.textContent = t(scheduleStatus.key, scheduleStatus.values);
+      feedback.hidden = false;
     }
     await loadSchedules();
     refreshActive();
@@ -2926,15 +2933,17 @@ $("schedule-test-draft").addEventListener("click", async () => {
 scheduleForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const scope = readScheduleScope();
+  const runNow = event.submitter?.id === "schedule-save-and-run";
   const { operation, keep_days: days, all_history: allHistory, entities: entity } = scope;
   const confirmation = allHistory ? "scheduleSaveFullScope"
     : operation === "purge" && days === 0 ? "scheduleSavePurgeAllConfirm" : "scheduleSaveConfirm";
   const duplicateFrom = duplicatingSchedule ? editingSchedule.id : undefined;
   const sameEntity = duplicatingSchedule && editingSchedule.scope.entities === entity;
   if (sameEntity) { $("schedule-entity").focus(); return; }
-  if (!await confirmAction(t(confirmation, { entity }), allHistory || (operation === "purge" && days === 0))) return;
+  const message = [t(confirmation, { entity }), runNow ? t("scheduleSaveRunConfirm") : ""].filter(Boolean).join("\n\n");
+  if (!await confirmAction(message, runNow || allHistory || (operation === "purge" && days === 0))) return;
   scheduleAction({
-    action: "save", id: duplicatingSchedule ? undefined : editingSchedule?.id,
+    action: "save", run_now: runNow, id: duplicatingSchedule ? undefined : editingSchedule?.id,
     duplicate_from: duplicateFrom,
     name: $("schedule-name").value, overlap: $("schedule-overlap").value,
     scope,
