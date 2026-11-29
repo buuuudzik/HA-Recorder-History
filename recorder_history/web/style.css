@@ -542,3 +542,12 @@ dialog::backdrop { background: #06171999; }
   text-align: start;
 }
 .inventory-run-palette { max-inline-size: min(22rem, calc(100vw - 16px)); }
+
+.schedule-global {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: .35rem .75rem; padding: .5rem .7rem; margin-block: .4rem .8rem;
+  background: var(--muted-surface); border-radius: .55rem;
+}
+.schedule-global p { flex: 1 1 18rem; margin: 0; }
+.schedule-global button { display: inline-flex; align-items: center; gap: .35rem; margin: 0; }
+.schedule-global-paused { background: var(--large-soft); color: var(--large-ink); }

@@ -109,6 +109,41 @@ class ScheduleTest(unittest.TestCase):
             self.assertEqual(other["overlap"], original["overlap"])
             self.assertEqual(store.get(original["id"])["name"], "Original")
 
+    def test_global_pause_persists_and_holds_schedule_queue(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            history_path = root / "app.sqlite3"
+            with patch("server.ThreadingHTTPServer.server_bind"), patch("server.ThreadingHTTPServer.server_activate"), \
+                    Server(("127.0.0.1", 0), SQLite(root / "states.sqlite3"), True, history_path) as server:
+                scope = {"operation": "simplify", "entities": "sensor.test", "keep_days": 1, "delta": "0.1"}
+                rule = {"repeat": "daily", "timezone": "Europe/Warsaw", "time": "03:00"}
+                schedule = server.schedules.save({"scope": scope, "rule": rule})
+                identifier = schedule["id"]
+                with server.history.connect() as db:
+                    db.execute("UPDATE cleanup_schedules SET due = ?", (time.time() - 30,))
+                saved = server.schedules.get(identifier)
+                self.assertEqual(server.schedule_action({"action": "pause_all"}), {"paused": True})
+                self.assertTrue(Schedules(History(history_path)).paused())
+
+                with patch.object(server, "launch_schedule", return_value="job") as launch:
+                    self.assertIsNone(server.dispatch_schedule())
+                    self.assertEqual(server.schedules.queue(), [])
+                    self.assertEqual(server.schedule_action({"action": "run_current", "id": identifier}),
+                                     {"queued": True, "paused": True})
+                    self.assertIsNone(server.dispatch_schedule())
+                    self.assertTrue(server.schedule_overview()["paused"])
+                    self.assertEqual(server.schedules.get(identifier), saved)
+                    queue = server.schedules.queue()
+                    self.assertEqual(len(queue), 1)
+                    launch.assert_not_called()
+
+                    self.assertEqual(server.schedule_action({"action": "resume_all"}), {"paused": False})
+                    self.assertFalse(Schedules(History(history_path)).paused())
+                    self.assertEqual(server.dispatch_schedule(), "job")
+                    launch.assert_called_once()
+                    self.assertEqual(len(server.schedules.queue()), 2)
+                    self.assertEqual(server.schedules.get(identifier)["scope"], saved["scope"])
+
     def test_schedule_and_direct_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

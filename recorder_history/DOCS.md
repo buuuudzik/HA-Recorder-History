@@ -84,6 +84,8 @@ The size button in each row shows the current mark. Choose one, two or three bar
 
 The icons above the table toggle each size category independently. Small entities are hidden by default. The funnel refreshes all entities matching the current search and filters, including those on later pages.
 
+**Pause all schedules** holds automatic and queued runs until you select **Resume all schedules**. The pause survives restarts and keeps each schedule’s settings. Active jobs can finish, and manual cleanup requests wait in the queue. Previews remain available.
+
 ## Easy Mode
 
 Easy Mode shows measurement coverage for known entities. Measuring missing entities also checks the Recorder catalog for new ones. Create, edit or manually run a schedule next to the largest entities. Operation history is available in its own tab and via a shortcut in Easy Mode.

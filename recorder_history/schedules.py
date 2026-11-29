@@ -61,6 +61,11 @@ class Schedules:
                 )
             """)
             db.execute("""
+                CREATE TABLE IF NOT EXISTS cleanup_scheduler (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1), paused INTEGER NOT NULL
+                )
+            """)
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS cleanup_queue (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, schedule_id TEXT NOT NULL,
                     requested REAL NOT NULL, all_history INTEGER NOT NULL, priority INTEGER NOT NULL DEFAULT 0, current_year INTEGER NOT NULL DEFAULT 0
@@ -73,6 +78,15 @@ class Schedules:
             if "current_year" not in columns:
                 db.execute("ALTER TABLE cleanup_queue ADD COLUMN current_year INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX IF NOT EXISTS cleanup_queue_priority ON cleanup_queue (priority DESC, requested)")
+
+    def paused(self):
+        with self.history.connect() as db:
+            row = db.execute("SELECT paused FROM cleanup_scheduler WHERE singleton = 1").fetchone()
+        return bool(row and row["paused"])
+
+    def set_paused(self, paused):
+        with self.history.connect() as db:
+            db.execute("INSERT OR REPLACE INTO cleanup_scheduler VALUES (1, ?)", (paused,))
 
     @staticmethod
     def decode(row):

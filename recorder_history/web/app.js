@@ -2251,6 +2251,7 @@ let scheduleQueue = [];
 let editingSchedule;
 let duplicatingSchedule = false;
 let scheduleBusy = false;
+let schedulesPaused;
 let scheduleStatus;
 let scheduleRequest = 0;
 const scheduleForm = $("schedule-form");
@@ -2415,6 +2416,14 @@ function renderScheduleQueue() {
 
 function renderSchedules() {
   renderScheduleQueue();
+  const globalToggle = $("schedule-global-toggle");
+  const pauseKey = schedulesPaused ? "scheduleResumeAll" : "schedulePauseAll";
+  setButtonIcon(globalToggle, schedulesPaused ? "play" : "pause");
+  $("schedule-global-label").textContent = t(pauseKey);
+  globalToggle.disabled = schedulesPaused === undefined || scheduleBusy || !cleanupAllowed;
+  $("schedule-global-state").textContent = t(schedulesPaused === undefined ? "reading"
+    : schedulesPaused ? "scheduleGlobalPaused" : "scheduleGlobalRunning");
+  $("schedule-global").classList.toggle("schedule-global-paused", Boolean(schedulesPaused));
   const weekday = $("schedule-weekday");
   const format = new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" });
   for (const field of [weekday, $("schedule-current-weekday")]) {
@@ -2613,6 +2622,7 @@ async function loadSchedules() {
     if (request !== scheduleRequest) return;
     schedules = result.schedules;
     scheduleQueue = result.queue ?? [];
+    schedulesPaused = result.paused === true;
     if (isTab("inventory")) renderInventory();
     if (currentTab === "easy") renderEasyCandidates();
   } catch (error) {
@@ -2630,6 +2640,7 @@ async function scheduleAction(payload) {
   renderSchedules();
   try {
     const response = await postJson("./api/schedules", payload);
+    if (typeof response.paused === "boolean") schedulesPaused = response.paused;
     if (payload.action === "save" || (payload.action === "delete" && editingSchedule?.id === payload.id)) editSchedule();
     if (["test", "test_current"].includes(payload.action)) {
       scheduleStatus = { key: "scheduleTestStarted" };
@@ -2649,7 +2660,7 @@ async function scheduleAction(payload) {
       });
     }
     if (["run", "run_all", "run_current"].includes(payload.action)) {
-      scheduleStatus = { key: response.skipped ? "scheduleRunSkipped" : response.queued ? "scheduleRunQueued" : "scheduleStarted" };
+      scheduleStatus = { key: response.skipped ? "scheduleRunSkipped" : response.queued ? (response.paused ? "scheduleRunHeld" : "scheduleRunQueued") : "scheduleStarted" };
       if (response.job) waitForJob(response.job).catch(() => {}).finally(() => {
         if (currentTab === "easy") {
           checkEasyReclaimable();
@@ -2670,6 +2681,9 @@ async function scheduleAction(payload) {
     renderSchedules();
   }
 }
+
+$("schedule-global-toggle").addEventListener("click", () =>
+  scheduleAction({ action: schedulesPaused ? "resume_all" : "pause_all" }));
 
 $("schedule-operation").addEventListener("change", () => {
   if ($("schedule-operation").value === "purge" && $("schedule-days").valueAsNumber === 0) {

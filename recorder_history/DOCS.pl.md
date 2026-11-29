@@ -86,6 +86,8 @@ Przycisk rozmiaru w wierszu pokazuje bieżące oznaczenie. Wybierz jeden, dwa lu
 
 Ikony nad tabelą niezależnie włączają widoczność każdej kategorii. Domyślnie małe encje są ukryte. Ikona lejka odświeża wszystkie pozycje pasujące do wyszukiwania i filtrów, również te z dalszych stron.
 
+**Wstrzymaj wszystkie harmonogramy** zatrzymuje uruchomienia automatyczne i zadania z kolejki do czasu wznowienia. Pauza jest zapisywana po restarcie i zachowuje ustawienia harmonogramów. Trwające zadania mogą się zakończyć, a ręczne zgłoszenia czekają w kolejce. Podglądy pozostają dostępne.
+
 ## Easy Mode
 
 Easy Mode pokazuje pokrycie analizy dla znanych encji. Pomiar brakujących encji ponownie sprawdza katalog Recorder. Przy największych encjach można utworzyć lub edytować harmonogram i uruchomić wybrany tryb. Historia operacji jest dostępna w osobnej zakładce i przez skrót w Easy Mode.

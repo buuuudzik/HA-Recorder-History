@@ -54,9 +54,10 @@ class Server(ThreadingHTTPServer):
         with self.lock:
             schedules = self.schedules.list()
             queue = self.schedules.queue()
+            paused = self.schedules.paused()
         measurements = self.inventory.measurements(item["scope"]["entities"] for item in schedules)
         return {"schedules": [{**item, "measurement": measurements.get(item["scope"]["entities"])}
-                              for item in schedules], "queue": queue}
+                              for item in schedules], "queue": queue, "paused": paused}
 
     def launch_schedule(self, schedule, queue_id=None, all_history=False, current_year=False, preview=False):
         payload = {**schedule["scope"], "direct": not preview, "schedule_name": schedule["name"],
@@ -84,6 +85,8 @@ class Server(ThreadingHTTPServer):
         if not self.cleanup:
             return None
         with self.lock:
+            if self.schedules.paused():
+                return None
             active = self.get_active()
             self.schedules.collect_due(time.time(), active.schedule_id if active else None,
                                        active.current_year if active else False)
@@ -103,6 +106,11 @@ class Server(ThreadingHTTPServer):
     def schedule_action(self, payload):
         action = payload.get("action")
         with self.lock:
+            if action in ("pause_all", "resume_all"):
+                if action == "resume_all" and not self.cleanup:
+                    raise RequestError("cleanupForbidden")
+                self.schedules.set_paused(action == "pause_all")
+                return {"paused": action == "pause_all"}
             if action in ("queue_remove", "queue_prioritize", "queue_normal"):
                 self.schedules.update_queue(payload.get("queue_id"), action)
                 return {}
@@ -123,17 +131,19 @@ class Server(ThreadingHTTPServer):
                 if all_history and schedule["scope"]["operation"] != "simplify":
                     raise RequestError("scheduleAllSimplifyOnly")
                 active = self.get_active()
-                self.schedules.collect_due(time.time(), active.schedule_id if active else None,
-                                       active.current_year if active else False)
+                paused = self.schedules.paused()
+                if not paused:
+                    self.schedules.collect_due(time.time(), active.schedule_id if active else None,
+                                               active.current_year if active else False)
                 queued_id = self.schedules.request(schedule, active.schedule_id if active else None, all_history,
                                                     current_year, active.current_year if active else False)
                 if queued_id is None:
                     return {"skipped": True}
-                if active is None:
+                if active is None and not paused:
                     entry = self.schedules.head()
                     if entry and entry[1] == queued_id:
                         return {"job": self.launch_schedule(*entry)}
-                return {"queued": True}
+                return {"queued": True, "paused": True} if paused else {"queued": True}
             if action in ("pause", "resume"):
                 if action == "resume" and not self.cleanup:
                     raise RequestError("cleanupForbidden")

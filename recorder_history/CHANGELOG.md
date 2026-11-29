@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.7
+
+- Add a persistent global pause for schedules and queued runs.
+
 ## 0.10.6
 
 - Use English as the default repository and app-store documentation language.
