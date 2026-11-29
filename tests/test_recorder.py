@@ -179,7 +179,7 @@ class RecorderTest(unittest.TestCase):
             with closing(sqlite3.connect(path)) as db, db:
                 seed(db.execute)
                 db.execute("INSERT INTO states_meta VALUES (1000, 'sensor.protected')")
-                values = ["5.4", "6.7", "0", "0.0", "3", "0", "100", "100", "100", "9", "8"]
+                values = ["5.4", "6.7", "0", "0.0", "3", "0", "100.00", "100", "100.0", "9", "8"]
                 db.executemany("""
                     INSERT INTO states (state_id, metadata_id, state, last_updated_ts, attributes_id)
                     VALUES (?, 1000, ?, ?, ?)
@@ -203,7 +203,7 @@ class RecorderTest(unittest.TestCase):
             self.assertEqual(after["deleted"], 4)
             with backend.transaction(write=False) as db:
                 rows, _ = db.execute("SELECT state FROM states WHERE metadata_id = 1000 ORDER BY state_id")
-            self.assertEqual([row["state"] for row in rows], ["5.4", "0", "0", "100", "100", "9", "8"])
+            self.assertEqual([row["state"] for row in rows], ["5.4", "0", "0", "100.00", "100.0", "9", "8"])
 
     def verify_repack(self, backend):
         options = {"repack_data_free_sensor": "sensor.data", "repack_temp_free_sensor": "sensor.temp"}
