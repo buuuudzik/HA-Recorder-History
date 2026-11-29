@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.10.5
+
+- Replace the Easy Mode walkthrough with measurement coverage, quick schedule actions, disk history and a reclaim estimate.
+
 ## 0.10.4
 
 - Show compact entry counts next to measured entity sizes in Easy Mode.

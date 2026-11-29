@@ -83,6 +83,12 @@ The size button in each row shows the current mark. Choose one, two or three bar
 
 The icons above the table toggle each size category independently. Small entities are hidden by default. The funnel refreshes all entities matching the current search and filters, including those on later pages.
 
+## Easy Mode
+
+Easy Mode shows measurement coverage for known entities. Measuring missing entities also checks the Recorder catalog for new ones. Create, edit or manually run a schedule next to the largest entities. Operation history is available in its own tab and via a shortcut in Easy Mode.
+
+The chart uses recorded history of the `repack_data_free_sensor` sensor. The reclaim estimate uses free pages in SQLite or metadata for MariaDB tables with individual InnoDB files. In MariaDB, reading that metadata requires the `PROCESS` privilege.
+
 ## Database maintenance
 
 The **Maintenance** tab submits the built-in `recorder.purge` action with `repack: true`. Enable `enable_cleanup`, make a backup, and confirm the app points to Recorder’s active database. Entering a retention period removes older data across the entire database. Leaving it blank sends 365,000 days to retain existing Home Assistant history.

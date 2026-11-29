@@ -134,11 +134,31 @@ class Repack:
         return {"backend": self.backend.name, "allocated": allocated, "required": required,
                 "volumes": volumes, "ready": reason is None, "reason": reason, "tables": (tables or [])[:10], "table_options": [item["name"] for item in tables or []]}
 
-    def disk_history(self, start, end):
+    def reclaimable_space(self):
+        try:
+            with self.backend.transaction(write=False) as db:
+                if isinstance(self.backend, SQLite):
+                    rows, _ = db.execute("SELECT freelist_count * page_size AS unused FROM pragma_freelist_count(), pragma_page_size()")
+                else:
+                    rows, _ = db.execute("""
+                        SELECT COALESCE(SUM(t.DATA_FREE), 0) AS unused
+                        FROM information_schema.TABLES t
+                        JOIN information_schema.INNODB_SYS_TABLES i
+                          ON i.NAME = CONCAT(t.TABLE_SCHEMA, '/', t.TABLE_NAME)
+                        WHERE t.TABLE_SCHEMA = DATABASE() AND t.ENGINE = 'InnoDB' AND i.SPACE <> 0
+                    """)
+                return int(rows[0]["unused"])
+        except DatabaseError as error:
+            if str(error) in ("MariaDB: 1142", "MariaDB: 1227"):
+                return None
+            raise
+
+    def disk_history(self, start, end, data_only=False):
         if not 0 <= start < end <= 253402300799 or end - start > 26 * 3600:
             raise RequestError("invalidRange")
         sensors = {entity: label for label, entity in reversed(tuple(self.sensors.items()))
-                   if isinstance(entity, str) and ENTITY_ID.fullmatch(entity)}
+                   if isinstance(entity, str) and ENTITY_ID.fullmatch(entity)
+                   and (not data_only or label == "repackDataDisk")}
         if not sensors:
             return []
         series = []

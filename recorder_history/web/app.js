@@ -783,6 +783,7 @@ function setBusy(value) {
   $("expand-entities").disabled = value || !/[*?]/.test($("entities").value);
   updateInventoryControls();
   updateRepackControls();
+  renderEasyCoverage();
 }
 
 function renderCurrentResult() {
@@ -826,7 +827,7 @@ function activateTab(tab, focus = false) {
   renderCurrentResult();
   if (tab === "repack") checkRepack();
   if (tab === "inventory") loadSchedules();
-  if (tab === "easy" && easyStep === 1) loadEasyCandidates();
+  if (tab === "easy") refreshEasyDashboard();
   if (tab === "summary") refreshSummary();
   if (tab === "history") refreshHistory();
   if (tab === "schedules") {
@@ -889,7 +890,7 @@ async function submitPreview(payload, focusResult = false) {
   } finally {
     setBusy(false);
     refreshHistory();
-    if (currentTab === "easy" && easyStep === 1) loadEasyCandidates();
+    if (currentTab === "easy") loadEasyCandidates();
   }
 }
 
@@ -1056,6 +1057,7 @@ function renderActive() {
   renderInventoryProgress();
   updateInventoryControls();
   updateRepackControls();
+  renderEasyCoverage();
   for (const [tab, running] of [["analysis", analysisActive], ["inventory", active?.operation === "inventory"],
     ["repack", active?.operation === "repack"]]) {
     $(`tab-${tab}`).classList.toggle("tab-running", Boolean(running));
@@ -1125,7 +1127,13 @@ async function refreshActive() {
     if (previous?.id !== active?.id) {
       refreshHistory();
       if (isTab("schedules")) loadSchedules();
-      if (currentTab === "easy" && easyStep === 1) loadEasyCandidates();
+      if (currentTab === "easy") {
+        loadEasyCandidates();
+        if (previous?.applying) {
+          drawDiskHistory(true);
+          checkEasyReclaimable();
+        }
+      }
     }
     if ((previous?.operation === "inventory" || active?.operation === "inventory")
         && (previous?.id !== active?.id || previous?.progress?.done !== active?.progress?.done)) {
@@ -1551,21 +1559,21 @@ function runScheduleMode(schedule, mode) {
 
 function inventoryRunSchedule(schedule) {
   const modes = scheduleRunModes(schedule);
-  const run = async (mode) => {
+  const run = async (mode, anchor) => {
+    const feedback = $(anchor.closest("#easy-candidates") ? "easy-schedule-feedback" : "inventory-schedule-feedback");
     const request = runScheduleMode(schedule, mode);
     if (!request) return;
     await request;
-    const feedback = $("inventory-schedule-feedback");
     feedback.hidden = !scheduleStatus;
     if (scheduleStatus) feedback.textContent = t(scheduleStatus.key, scheduleStatus.values);
   };
   const button = iconButton("play", "scheduleRun", (anchor) => {
-    if (modes.length === 1) return run(modes[0]);
+    if (modes.length === 1) return run(modes[0], anchor);
     runPalette.toggle(anchor, "scheduleRun", modes.map((mode) => {
       const label = mode.key === "scheduleRun" ? "scheduleRunConfigured" : mode.key;
       const choice = iconButton(mode.icon, label, () => {
         runPalette.close(true);
-        run(mode);
+        run(mode, anchor);
       });
       choice.append(textElement("span", t(label)));
       return choice;
@@ -1741,6 +1749,7 @@ async function scanInventory(mode) {
     refreshInventory();
     refreshActive();
     refreshHistory();
+    if (currentTab === "easy") loadEasyCandidates();
   }
 }
 
@@ -2092,18 +2101,20 @@ async function checkRepack() {
   }
 }
 
-let diskHistoryRequest = 0;
+const diskHistoryRequests = { easy: 0, repack: 0 };
 
-async function drawDiskHistory() {
-  const request = ++diskHistoryRequest;
-  const chart = $("repack-disk-chart");
-  const note = $("repack-disk-note");
+async function drawDiskHistory(easy = false) {
+  const target = easy ? "easy" : "repack";
+  const request = ++diskHistoryRequests[target];
+  const chart = $(`${target}-disk-chart`);
+  const note = $(`${target}-disk-note`);
   const period = todayEntityRange("");
+  if (easy) period.set("data", "1");
   note.textContent = t("reading");
   chart.hidden = true;
   try {
     const { series } = await jsonResponse(await fetch(`./api/repack-disk-history?${period}`));
-    if (request !== diskHistoryRequest) return;
+    if (request !== diskHistoryRequests[target]) return;
     if (!series.length) {
       note.textContent = t("maintenanceDiskEmpty");
       return;
@@ -2152,7 +2163,7 @@ async function drawDiskHistory() {
     }));
     chart.hidden = false;
   } catch {
-    if (request === diskHistoryRequest) note.textContent = t("repackSpaceUnavailable");
+    if (request === diskHistoryRequests[target]) note.textContent = t("repackSpaceUnavailable");
   }
 }
 
@@ -2594,6 +2605,7 @@ async function loadSchedules() {
     schedules = result.schedules;
     scheduleQueue = result.queue ?? [];
     if (isTab("inventory")) renderInventory();
+    if (currentTab === "easy") renderEasyCandidates();
   } catch (error) {
     if (request !== scheduleRequest) return;
     scheduleStatus = { key: error.message, values: { detail: error.cause } };
@@ -2603,7 +2615,7 @@ async function loadSchedules() {
 
 async function scheduleAction(payload) {
   scheduleBusy = true;
-  const runButtons = () => $("inventory-table").querySelectorAll("[data-inventory-run]");
+  const runButtons = () => document.querySelectorAll("[data-inventory-run]");
   for (const button of runButtons()) button.disabled = true;
   scheduleStatus = undefined;
   renderSchedules();
@@ -2630,6 +2642,10 @@ async function scheduleAction(payload) {
     if (["run", "run_all", "run_current"].includes(payload.action)) {
       scheduleStatus = { key: response.skipped ? "scheduleRunSkipped" : response.queued ? "scheduleRunQueued" : "scheduleStarted" };
       if (response.job) waitForJob(response.job).catch(() => {}).finally(() => {
+        if (currentTab === "easy") {
+          checkEasyReclaimable();
+          drawDiskHistory(true);
+        }
         refreshHistory();
         refreshActive();
         loadSchedules();
@@ -2738,7 +2754,7 @@ async function loadEasyCandidates() {
     if (request !== easyCandidatesRequest) return;
     easyCandidates = { error: true };
   }
-  renderEasyCandidates();
+  renderEasyMode();
 }
 
 function shortEntryCount(count) {
@@ -2761,89 +2777,121 @@ function renderEasyCandidates() {
     return;
   }
   container.replaceChildren();
-  const groups = [
-    ["easyRecovery", easyCandidates.recovery, true],
-    ["easyLargest", easyCandidates.largest, false],
-  ];
-  for (const [key, rows, recovery] of groups) {
-    if (!rows.length) continue;
-    const list = document.createElement("ul");
-    container.append(textElement("h4", t(key)), list);
-    for (const row of rows) {
-      const item = document.createElement("li");
-      const button = textElement("button", entityNames.get(row.entity) || row.entity);
-      button.type = "button";
-      button.title = row.entity;
-      button.disabled = busy;
-      button.addEventListener("click", () => {
-        if (busy) return;
-        $("operation").value = "simplify";
-        useInventoryEntity(row.entity);
+  if (!easyCandidates.largest.length) {
+    container.textContent = t("easyNoCandidates");
+    return;
+  }
+  const list = document.createElement("ul");
+  container.append(list);
+  for (const row of easyCandidates.largest) {
+    const item = document.createElement("li");
+    const entity = textElement("span", entityNames.get(row.entity) || row.entity);
+    entity.className = "easy-entity";
+    entity.title = row.entity;
+    const measurement = textElement("small", bytes(row.stored_bytes));
+    if (Number.isSafeInteger(row.entries) && row.entries >= 0) {
+      const exact = t("easyEntryCount", { count: num.format(row.entries) });
+      const count = textElement("span", shortEntryCount(row.entries));
+      count.title = exact;
+      count.setAttribute("aria-hidden", "true");
+      const accessibleCount = textElement("span", exact);
+      accessibleCount.className = "visually-hidden";
+      measurement.append(" · ", count, accessibleCount);
+    }
+    const linked = schedules.filter((schedule) => schedule.scope.entities === row.entity);
+    const actions = document.createElement("div");
+    actions.className = "history-actions";
+    const calendar = iconButton(linked.length ? "calendarCheck" : "calendar",
+      linked.length ? "inventoryEditSchedule" : "inventoryCreateSchedule", () => {
+        openInventorySchedule(row.entity, linked);
+        $("easy-tool").scrollIntoView({ block: "start" });
       });
-      const value = recovery ? t("easyRecoverySize", { size: bytes(row.bytes), count: row.candidates })
-        : bytes(row.stored_bytes);
-      const detail = recovery ? `${value} · ${t("historyDateScope", {
-        start: row.start == null ? "—" : localDate(row.start), end: row.end == null ? "—" : localDate(row.end),
-      })}` : value;
-      const measurement = textElement("small", detail);
-      if (!recovery && Number.isSafeInteger(row.entries) && row.entries >= 0) {
-        const exact = t("easyEntryCount", { count: num.format(row.entries) });
-        const count = textElement("span", shortEntryCount(row.entries));
-        count.title = exact;
-        count.setAttribute("aria-hidden", "true");
-        const accessibleCount = textElement("span", exact);
-        accessibleCount.className = "visually-hidden";
-        measurement.append(" · ", count, accessibleCount);
-      }
-      item.append(button, measurement);
-      list.append(item);
+    calendar.disabled = !cleanupAllowed;
+    actions.append(calendar);
+    if (linked.length === 1 && cleanupAllowed) actions.append(inventoryRunSchedule(linked[0]));
+    item.append(entity, measurement, actions);
+    list.append(item);
+  }
+}
+
+function renderEasyCoverage() {
+  const coverage = easyCandidates?.coverage;
+  const status = $("easy-coverage");
+  const progress = $("easy-scan-progress");
+  const scan = active?.operation === "inventory" ? active : undefined;
+  progress.hidden = !scan;
+  if (scan?.progress?.total) {
+    progress.max = scan.progress.total;
+    progress.value = scan.progress.done;
+  } else progress.removeAttribute("value");
+  $("easy-scan-label").textContent = t(coverage?.measured ? "easyScanRefresh" : "easyScanAll");
+  $("easy-scan-all").disabled = busy || Boolean(active);
+  $("easy-scan-missing").hidden = !coverage?.measured;
+  $("easy-scan-missing").disabled = busy || Boolean(active);
+  if (scan) {
+    const stage = scan.pause_state === "paused" ? "inventoryPaused" : scan.stage;
+    status.textContent = scan.progress?.entity
+      ? `${t(stage)} · ${t("inventoryProgress", scan.progress)}` : t(stage);
+  } else if (inventoryError) status.textContent = t(inventoryError.key, inventoryError.values);
+  else if (!coverage?.total) status.textContent = t(easyCandidates?.error ? "historyError"
+    : easyCandidates ? "easyNoMeasurements" : "reading");
+  else {
+    const { measured, total, latest, old } = coverage;
+    const parts = [t(measured === total ? "easyCoverageComplete" : "easyCoveragePartial",
+      { measured: num.format(measured), total: num.format(total) })];
+    if (old) parts.push(t("easyCoverageOld", { count: num.format(old) }));
+    if (latest != null) parts.push(t("easyLatestMeasurement", { date: localDate(latest) }));
+    status.textContent = parts.join(" · ");
+  }
+}
+
+let easyEstimate;
+let easyEstimatePending = false;
+let easyEstimateRequest = 0;
+
+function renderEasyEstimate() {
+  const status = $("easy-reclaimable");
+  $("easy-check-reclaimable").disabled = easyEstimatePending;
+  const value = easyEstimate?.bytes;
+  const message = easyEstimatePending ? "reading" : easyEstimate?.error ? "easyEstimateError"
+    : value == null ? "easyEstimateUnavailable" : value === 0 ? "easyEstimateNone" : "easyEstimateValue";
+  status.textContent = t(message, { size: bytes(value ?? 0) });
+}
+
+async function checkEasyReclaimable() {
+  const request = ++easyEstimateRequest;
+  easyEstimatePending = true;
+  renderEasyEstimate();
+  try {
+    const result = await jsonResponse(await fetch("./api/repack-reclaimable"));
+    if (request === easyEstimateRequest) easyEstimate = result;
+  } catch {
+    if (request === easyEstimateRequest) easyEstimate = { error: true };
+  } finally {
+    if (request === easyEstimateRequest) {
+      easyEstimatePending = false;
+      renderEasyEstimate();
     }
   }
-  if (!container.childElementCount) container.textContent = t("easyNoCandidates");
 }
 
-const easySteps = [...document.querySelectorAll("[data-easy-step]")];
-let easyStep = 0;
-try {
-  const saved = Number(sessionStorage.getItem("recorderHistory.easyStep"));
-  if (Number.isInteger(saved) && saved >= 0 && saved <= easySteps.length) easyStep = saved;
-} catch {
-  // Navigation works without session storage.
-}
-
-function renderEasyMode(focus = false) {
+function renderEasyMode() {
+  renderEasyCoverage();
   renderEasyCandidates();
-  const done = easyStep === easySteps.length;
-  for (const [index, panel] of easySteps.entries()) panel.hidden = index !== easyStep;
-  $("easy-progress").value = easyStep;
-  $("easy-step-count").textContent = done ? t("easyDoneCount", { total: easySteps.length })
-    : t("easyStepCount", { step: easyStep + 1, total: easySteps.length });
-  $("easy-finished").hidden = !done;
-  $("easy-back").disabled = easyStep === 0;
-  $("easy-next").hidden = done;
-  $("easy-reset").hidden = !done;
-  $("easy-next-label").textContent = t(easyStep === easySteps.length - 1 ? "easyFinish" : "easyNext");
-  if (focus) {
-    const target = done ? $("easy-reset") : easySteps[easyStep].querySelector("h3");
-    target.focus();
-  }
+  renderEasyEstimate();
 }
 
-function goToEasyStep(step) {
-  mountEasyTool(null);
-  easyStep = Math.max(0, Math.min(easySteps.length, step));
-  if (easyStep === 1) loadEasyCandidates();
-  try {
-    sessionStorage.setItem("recorderHistory.easyStep", String(easyStep));
-  } catch {
-    // Navigation works without session storage.
-  }
-  renderEasyMode(true);
+function refreshEasyDashboard() {
+  loadEasyCandidates();
+  loadSchedules();
+  drawDiskHistory(true);
+  checkEasyReclaimable();
 }
 
-$("easy-back").addEventListener("click", () => goToEasyStep(easyStep - 1));
-$("easy-next").addEventListener("click", () => goToEasyStep(easyStep + 1));
-$("easy-reset").addEventListener("click", () => goToEasyStep(0));
+$("easy-close-tool").addEventListener("click", () => mountEasyTool(null));
+$("easy-scan-all").addEventListener("click", () => scanInventory("all"));
+$("easy-scan-missing").addEventListener("click", () => scanInventory("missing"));
+$("easy-check-reclaimable").addEventListener("click", checkEasyReclaimable);
 for (const button of document.querySelectorAll("[data-easy-tab]")) {
   button.addEventListener("click", () => {
     mountEasyTool(button.dataset.easyTab);
@@ -2915,6 +2963,7 @@ try {
 } catch {
   // The Easy Mode tab is already selected.
 }
+if (currentTab === "easy" && !easyCandidatesRequest) refreshEasyDashboard();
 loadEntityNames();
 refreshInventory();
 updateEntityHistory();

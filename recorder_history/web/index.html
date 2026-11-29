@@ -377,61 +377,39 @@
       </section>
     </div>
     <div id="panel-easy" class="tab-panel" role="tabpanel" aria-labelledby="tab-easy">
-      <section class="easy-guide">
-        <h2 data-i18n="easyMode">Easy Mode</h2>
-        <div class="easy-progress">
-          <progress id="easy-progress" max="6" value="0" aria-labelledby="easy-step-count"></progress>
-          <span id="easy-step-count"></span>
-        </div>
-        <div class="easy-steps">
-          <section data-easy-step>
-            <h3 tabindex="-1" data-i18n="easyMeasureTitle"></h3>
-            <p data-i18n="easyMeasureText"></p>
-            <button type="button" data-easy-tab="inventory" data-icon="chart"><span data-i18n="inventoryTitle"></span></button>
-          </section>
-          <section data-easy-step hidden>
-            <h3 tabindex="-1" data-i18n="easyReviewTitle"></h3>
-            <p data-i18n="easyReviewText"></p>
-            <div id="easy-candidates" class="easy-candidates" aria-live="polite"></div>
-            <button type="button" data-easy-tab="summary" data-icon="search"><span data-i18n="summaryTitle"></span></button>
-          </section>
-          <section data-easy-step hidden>
-            <h3 tabindex="-1" data-i18n="easyCleanupTitle"></h3>
-            <p data-i18n="easyCleanupText"></p>
-            <button type="button" data-easy-tab="analysis" data-icon="search"><span data-i18n="analysisTab"></span></button>
-            <button type="button" data-easy-tab="schedules" data-icon="calendar"><span data-i18n="schedulesTitle"></span></button>
-          </section>
-          <section data-easy-step hidden>
-            <h3 tabindex="-1" data-i18n="easyBackupTitle"></h3>
-            <p data-i18n="easyBackupText"></p>
-          </section>
-          <section data-easy-step hidden>
-            <h3 tabindex="-1" data-i18n="easySpaceTitle"></h3>
-            <p data-i18n="easySpaceText"></p>
-            <button type="button" data-easy-tab="repack" data-icon="refresh"><span data-i18n="repackCheck"></span></button>
-          </section>
-          <section data-easy-step hidden>
-            <h3 tabindex="-1" data-i18n="easyRepackTitle"></h3>
-            <p data-i18n="easyRepackText"></p>
-            <ol class="easy-table-order">
-              <li><code>events</code></li>
-              <li><code>event_data</code></li>
-              <li><code>state_attributes</code></li>
-              <li><code>statistics_short_term</code></li>
-              <li><code>states</code></li>
-            </ol>
-            <p class="hint" data-i18n="easyRepackSqlite"></p>
+      <div class="easy-dashboard">
+        <section>
+          <h2 data-i18n="easyMeasureTitle"></h2>
+          <p id="easy-coverage" role="status"></p>
+          <progress id="easy-scan-progress" data-aria-label="easyMeasureTitle" hidden></progress>
+          <div class="actions easy-card-actions">
+            <button type="button" id="easy-scan-all" data-icon="chart"><span id="easy-scan-label"></span></button>
+            <button type="button" id="easy-scan-missing" data-icon="search" hidden><span data-i18n="easyScanMissing"></span></button>
+            <button type="button" data-easy-tab="history" data-icon="clock"><span data-i18n="historyTitle"></span></button>
+          </div>
+        </section>
+        <section>
+          <h2 data-i18n="easyLargest"></h2>
+          <div id="easy-candidates" class="easy-candidates"></div>
+          <p id="easy-schedule-feedback" role="status" hidden></p>
+        </section>
+        <section>
+          <h2 data-i18n="maintenanceDiskToday"></h2>
+          <canvas id="easy-disk-chart" width="850" height="215" role="img" data-aria-label="maintenanceDiskToday" hidden></canvas>
+          <p id="easy-disk-note" class="hint" role="status"></p>
+        </section>
+        <section>
+          <h2 data-i18n="easyRepackTitle"></h2>
+          <p id="easy-reclaimable" role="status"></p>
+          <div class="actions easy-card-actions">
+            <button type="button" id="easy-check-reclaimable" data-icon="refresh"><span data-i18n="easyEstimateRefresh"></span></button>
             <button type="button" data-easy-tab="repack" data-icon="open"><span data-i18n="repackTab"></span></button>
-          </section>
-        </div>
-        <p id="easy-finished" role="status" data-i18n="easyFinished" hidden></p>
-        <div class="easy-actions">
-          <button type="button" id="easy-back" data-icon="left"><span data-i18n="easyBack"></span></button>
-          <button type="button" id="easy-next" data-icon="check"><span id="easy-next-label"></span></button>
-          <button type="button" id="easy-reset" data-icon="refresh" hidden><span data-i18n="easyRestart"></span></button>
-        </div>
-      </section>
-      <div id="easy-tool" hidden></div>
+          </div>
+        </section>
+      </div>
+      <div id="easy-tool" hidden>
+        <div class="actions"><button id="easy-close-tool" class="icon-button" type="button" data-icon="close" data-tooltip="easyCloseTool"></button></div>
+      </div>
     </div>
     <div id="panel-repack" class="tab-panel" role="tabpanel" aria-labelledby="tab-repack" hidden>
       <section id="repack-section" aria-labelledby="repack-title">

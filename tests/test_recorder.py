@@ -226,6 +226,14 @@ class RecorderTest(unittest.TestCase):
         options = {"repack_data_free_sensor": "sensor.data", "repack_temp_free_sensor": "sensor.temp"}
         job = JobControl("repack", "repack", True, backend.name)
         repack = Repack(backend, True, options)
+        if isinstance(backend, MariaDB):
+            # The default test account has privileges on its schema but lacks PROCESS.
+            self.assertIsNone(repack.reclaimable_space())
+        else:
+            with backend.transaction(write=True) as db:
+                db.execute("CREATE TABLE free_space_probe AS SELECT zeroblob(1048576) AS data")
+                db.execute("DROP TABLE free_space_probe")
+            self.assertGreaterEqual(repack.reclaimable_space(), 1048576)
         payload = {"confirmed": True, "keep_days": 30}
         with patch("maintenance.shutil.disk_usage", return_value=SimpleNamespace(free=10**10)) as disk, \
                 patch("maintenance.sensor_free_bytes", return_value=10**10) as sensor, \

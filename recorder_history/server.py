@@ -295,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {**get_entity_directory(), "entities": self.server.inventory.entity_ids()})
         elif path == "/api/easy-candidates":
             try:
-                self.send_json(200, {"recovery": self.server.history.recovery_candidates(self.server.backend.name),
+                self.send_json(200, {"coverage": self.server.inventory.coverage(),
                                      "largest": self.server.inventory.largest_measurements()})
             except sqlite3.Error:
                 self.send_json(503, {"error": "historyError"})
@@ -305,9 +305,14 @@ class Handler(BaseHTTPRequestHandler):
             params = parse_qs(url.query)
             try:
                 start, end = (float(params.get(key, [""])[0]) for key in ("start", "end"))
-                self.send_json(200, {"series": self.server.repack.disk_history(start, end)})
+                self.send_json(200, {"series": self.server.repack.disk_history(start, end, params.get("data") == ["1"])})
             except ValueError as error:
                 self.send_json(400, {"error": str(error) if isinstance(error, RequestError) else "invalidRange"})
+            except DatabaseError as error:
+                self.send_json(503, {"error": "databaseError", "detail": str(error)})
+        elif path == "/api/repack-reclaimable":
+            try:
+                self.send_json(200, {"bytes": self.server.repack.reclaimable_space()})
             except DatabaseError as error:
                 self.send_json(503, {"error": "databaseError", "detail": str(error)})
         elif path == "/api/repack":

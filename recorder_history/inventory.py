@@ -93,6 +93,15 @@ class Inventory:
             rows = db.execute("SELECT entity FROM inventory WHERE catalog = ? ORDER BY entity", (self.key,))
             return [row["entity"] for row in rows]
 
+    def coverage(self):
+        with self.history.connect() as db:
+            row = db.execute("""
+                SELECT COUNT(*) AS total, COUNT(measured) AS measured, MAX(measured) AS latest,
+                       COUNT(CASE WHEN measured < ? THEN 1 END) AS old
+                FROM inventory WHERE catalog = ?
+            """, (time.time() - 7 * 86400, self.key)).fetchone()
+        return dict(row)
+
     def largest_measurements(self):
         with self.history.connect() as db:
             rows = db.execute("""

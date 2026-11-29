@@ -85,6 +85,12 @@ Przycisk rozmiaru w wierszu pokazuje bieżące oznaczenie. Wybierz jeden, dwa lu
 
 Ikony nad tabelą niezależnie włączają widoczność każdej kategorii. Domyślnie małe encje są ukryte. Ikona lejka odświeża wszystkie pozycje pasujące do wyszukiwania i filtrów, również te z dalszych stron.
 
+## Easy Mode
+
+Easy Mode pokazuje pokrycie analizy dla znanych encji. Pomiar brakujących encji ponownie sprawdza katalog Recorder. Przy największych encjach można utworzyć lub edytować harmonogram i uruchomić wybrany tryb. Historia operacji jest dostępna w osobnej zakładce i przez skrót w Easy Mode.
+
+Wykres korzysta z zapisanej historii czujnika `repack_data_free_sensor`. Szacunek miejsca do odzyskania korzysta z wolnych stron SQLite lub z metadanych tabel MariaDB z osobnymi plikami InnoDB. W MariaDB odczyt tych metadanych wymaga uprawnienia `PROCESS`.
+
 ## Konserwacja bazy
 
 Zakładka **Konserwacja** zleca wbudowaną akcję `recorder.purge` z `repack: true`. Wymaga `enable_cleanup`, kopii zapasowej oraz potwierdzenia, że konfiguracja aplikacji wskazuje na aktywną bazę Recorder. Podanie liczby dni obejmuje usuwanie starszych danych w całej bazie. Puste pole wysyła okres 365 000 dni, żeby zachować istniejącą historię Home Assistant.
