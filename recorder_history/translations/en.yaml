@@ -1,4 +1,7 @@
 configuration:
+  language:
+    name: Interface language
+    description: Use auto to follow the Home Assistant language. Choose en (English), pl (Polish), de (German), fr (French), or es (Spanish) to override it.
   backend:
     name: Database engine
     description: Select the engine used by Home Assistant Recorder.

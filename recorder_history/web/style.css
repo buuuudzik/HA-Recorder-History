@@ -308,10 +308,19 @@ dialog::backdrop { background: #06171999; }
 }
 .inventory-size-palette:popover-open { display: flex; gap: .3rem; }
 .inventory-size-palette .icon-button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px currentColor; }
-#inventory-table .inventory-has-schedule {
+.icon-button.inventory-has-schedule {
   color: var(--accent-ink);
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.icon-button.inventory-no-schedule {
+  color: var(--muted);
+  background: var(--muted-surface);
+}
+.icon-button.inventory-no-schedule:hover:not(:disabled) {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
 }
 
 #repack-section { max-width: 66rem; }

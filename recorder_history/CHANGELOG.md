@@ -1,4 +1,10 @@
-# Historia zmian
+# Changelog
+
+## 0.10.6
+
+- Use English as the default repository and app-store documentation language.
+- Add a setting to override the detected interface language.
+- Use a muted calendar with a plus for entities without a schedule.
 
 ## 0.10.5
 
@@ -180,115 +186,94 @@
 ## 0.8.0
 
 - Show the total Recorder database size and chart saved entity measurements.
-- Podgląd rozmiaru całej bazy Recorder i wykres zapisanych pomiarów encji.
 
 ## 0.7.1
 
 - Add a medium size mark and show size marks with one, two, or three filled bars.
-- Oznaczenie średniej encji i ikony z jednym, dwoma lub trzema wypełnionymi słupkami.
 
 ## 0.7.0
 
 - Maintenance tab with Recorder repack, automatic disk preflight, and backup confirmation.
-- Zakładka konserwacji z poleceniem repack, kontrolą miejsca i potwierdzeniem kopii zapasowej.
 
 ## 0.6.10
 
 - Show color-coded size badges for marked inventory entities.
-- Kolorowe etykiety ręcznie oznaczonych rozmiarów w wykazie encji.
 
 ## 0.6.9
 
 - Replace ambiguous dashboard symbols with consistent action icons.
-- Czytelniejsze ikony działań w całym panelu.
 
 ## 0.6.8
 
 - Compare entity growth against a saved post-cleanup baseline and refresh all entities in the current filter.
-- Porównywanie wzrostu z pomiarem po czyszczeniu i odświeżanie encji z bieżącego filtra.
 
 ## 0.6.7
 
 - Mark very large entities and filter the inventory to show them.
-- Oznaczanie bardzo dużych encji i filtrowanie wykazu do tych pozycji.
 
 ## 0.6.6
 
 - Mark small entities and hide them by default in the inventory.
-- Ręczne oznaczanie i domyślne ukrywanie małych encji w wykazie.
 
 ## 0.6.5
 
 - Prioritize an entity from the inventory without stopping an ongoing scan.
-- Ustawianie priorytetu encji w wykazie podczas trwającego skanowania.
 
 ## 0.6.4
 
 - Separate Analysis, Entity inventory, and Operation history tabs with independently scrollable tables.
-- Osobne zakładki Analiza, Wykaz encji i Historia operacji oraz przewijanie każdej tabeli niezależnie.
 
 ## 0.6.3
 
 - Pause and resume sequential entity inventory scans.
-- Wstrzymywanie i wznawianie analizy wykazu encji.
 
 ## 0.6.2
 
 - Show friendly entity names alongside Recorder entity IDs.
-- Wyświetlanie przyjaznych nazw Home Assistanta obok identyfikatorów encji.
 
 ## 0.6.1
 
 - Wider desktop layout, refined spacing and controls, and clearer mobile tables and scan progress.
-- Szerszy układ na komputerze, dopracowane odstępy i sterowanie oraz czytelniejsze tabele i postęp skanowania na telefonie.
 
 ## 0.6.0
 
 - Compact dashboard and a persistent entity inventory with sequential scans, discovery, progress, and per-entity refresh.
-- Zwięzły panel i trwały wykaz encji z analizą po kolei, wyszukiwaniem nowych encji, postępem i odświeżaniem pojedynczych pozycji.
 
 ## 0.5.3
 
 - Expand entity patterns such as `sensor.ble_rssi_*` into matching Recorder entity IDs.
-- Rozwijanie wzorów takich jak `sensor.ble_rssi_*` do pasujących identyfikatorów w bazie Recorder.
 
 ## 0.5.2
 
 - Copy entity IDs from results and entity history.
-- Kopiowanie identyfikatorów encji z wyników i historii encji.
 
 ## 0.5.1
 
 - Show completed operation durations, repeat an entity purge from history, and flag affected older results.
-- Czas trwania operacji, ponowne usuwanie historii encji z zapisu i oznaczanie starszych wyników, których mogło dotyczyć czyszczenie.
 
 ## 0.5.0
 
 - Purge one entity’s state history or retain the last N days using Home Assistant Recorder.
-- Usuwanie historii stanów jednej encji z opcją zachowania ostatnich N dni.
 
 ## 0.4.1
 
 - Suggest saved operations when a single entity is entered.
-- Podpowiedzi zapisanych operacji po wpisaniu jednej encji.
 
 ## 0.4.0
 
 - Saved operation history with previews, statuses, and manual removal.
 - Active operation display, cancellation for SQLite and MariaDB, and progress logs.
-- Zapisywana historia operacji, podgląd aktywnego zadania, anulowanie i logi wykonania.
 
 ## 0.3.0
 
 - English and Polish dashboard, Home Assistant configuration labels, and documentation.
-- Polski i angielski panel, etykiety konfiguracji Home Assistant oraz dokumentacja.
 
 ## 0.2.0
 
-- Obsługa raportowania, analizy i czyszczenia Recorder w MariaDB.
+- Support reporting, analysis, and cleanup for MariaDB Recorder databases.
 
 ## 0.1.0
 
-- Panel raportowania historii encji i rozmiaru atrybutów.
-- Analiza wpisów według delty oraz podgląd usuwania wybranych stanów.
-- Transakcyjne usuwanie po potwierdzeniu i ponownej weryfikacji podglądu.
+- Report entity history and attribute sizes.
+- Analyze entries by delta and preview removal of selected states.
+- Delete entries transactionally after confirmation and preview verification.

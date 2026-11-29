@@ -1,7 +1,7 @@
 # Recorder History
 
-[English documentation](DOCS.en.md)
+[Polski](README.pl.md)
 
-Raporty rozmiaru historii encji z atrybutami, analiza potencjalnych duplikatów według delty oraz usuwanie wybranych stanów w bazie Recorder (SQLite lub MariaDB). Panel działa przez Ingress Home Assistant.
+Measure entity history and attributes, find duplicate readings with a configurable delta, and schedule cleanup of SQLite or MariaDB Recorder data. The dashboard opens through Home Assistant Ingress.
 
-[Instalacja ze sklepu](../README.md) · [Aktualizacja lokalna](../README.md#aktualizacja-instalacji-lokalnej) · [Konfiguracja i obsługa](DOCS.md)
+[Install from the app store](../README.md#install-from-the-app-store) · [Update a local installation](../README.md#update-a-local-installation) · [Configuration and usage](DOCS.md)

@@ -8,6 +8,7 @@ let language;
 let num;
 let pct;
 const iconPaths = {
+  calendarPlus: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M9 15h6 M12 12v6",
   calendarCheck: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 15l3 3 5-5",
   question: "M9 8a3 3 0 1 1 5 2l-1.6 1.4a2 2 0 0 0-.4 1.6 M12 17h.01",
   calendar: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 14h2 M14 14h2 M8 17h2",
@@ -906,11 +907,15 @@ $("delete").addEventListener("click", () => {
 });
 
 let cleanupAllowed = false;
-config.then(({ cleanup }) => {
+config.then(({ cleanup, language: configuredLanguage }) => {
   cleanupAllowed = Boolean(cleanup);
+  const forced = Object.hasOwn(messages, configuredLanguage) ? configuredLanguage : undefined;
+  $("language-picker").hidden = Boolean(forced || detectedLanguage);
+  if (forced && forced !== language) applyLanguage(forced);
   showOperation();
   renderSchedules();
   updateRepackControls();
+  renderEasyCandidates();
 });
 
 $("direct-cleanup").addEventListener("click", async () => {
@@ -1557,6 +1562,13 @@ function runScheduleMode(schedule, mode) {
   if (!scheduleBusy && window.confirm(mode.confirm)) return scheduleAction({ action: mode.action, id: schedule.id });
 }
 
+function scheduleCalendar(linked, action) {
+  const button = iconButton(linked.length ? "calendarCheck" : "calendarPlus",
+    linked.length ? "inventoryEditSchedule" : "inventoryCreateSchedule", action);
+  button.classList.add(linked.length ? "inventory-has-schedule" : "inventory-no-schedule");
+  return button;
+}
+
 function inventoryRunSchedule(schedule) {
   const modes = scheduleRunModes(schedule);
   const run = async (mode, anchor) => {
@@ -1682,10 +1694,7 @@ function renderInventory() {
         caption.className = "inventory-linked-schedule";
         entity.append(caption);
       }
-      const calendar = iconButton(linked.length ? "calendarCheck" : "calendar",
-        linked.length ? "inventoryEditSchedule" : "inventoryCreateSchedule",
-        () => openInventorySchedule(row.entity, linked));
-      if (linked.length) calendar.classList.add("inventory-has-schedule");
+      const calendar = scheduleCalendar(linked, () => openInventorySchedule(row.entity, linked));
       actions.append(calendar, scan);
       if (linked.length === 1 && cleanupAllowed) actions.append(inventoryRunSchedule(linked[0]));
       actions.append(inventorySizePicker(row));
@@ -2801,11 +2810,10 @@ function renderEasyCandidates() {
     const linked = schedules.filter((schedule) => schedule.scope.entities === row.entity);
     const actions = document.createElement("div");
     actions.className = "history-actions";
-    const calendar = iconButton(linked.length ? "calendarCheck" : "calendar",
-      linked.length ? "inventoryEditSchedule" : "inventoryCreateSchedule", () => {
-        openInventorySchedule(row.entity, linked);
-        $("easy-tool").scrollIntoView({ block: "start" });
-      });
+    const calendar = scheduleCalendar(linked, () => {
+      openInventorySchedule(row.entity, linked);
+      $("easy-tool").scrollIntoView({ block: "start" });
+    });
     calendar.disabled = !cleanupAllowed;
     actions.append(calendar);
     if (linked.length === 1 && cleanupAllowed) actions.append(inventoryRunSchedule(linked[0]));
@@ -2955,7 +2963,6 @@ addChoiceButtons("schedule-overlap", "scheduleOverlap", { skip: "close", coalesc
 
 for (const button of document.querySelectorAll("[data-icon]")) setButtonIcon(button, button.dataset.icon);
 const detectedLanguage = homeAssistantLanguage();
-$("language-picker").hidden = Boolean(detectedLanguage);
 applyLanguage(detectedLanguage ?? "en");
 try {
   const lastTab = sessionStorage.getItem("recorderHistory.tab");

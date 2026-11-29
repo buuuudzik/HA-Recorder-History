@@ -38,6 +38,7 @@ class Server(ThreadingHTTPServer):
         super().__init__(address, Handler)
         self.backend = backend
         self.cleanup = cleanup
+        self.language = (options or {}).get("language", "auto")
         self.ingress_ip = ingress_ip
         self.secret = secrets.token_bytes(32)
         self.previews = CleanupPreviews(Path(history_path).parent)
@@ -288,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
             filename, mime = ASSETS[path]
             self.send_content(200, mime, (WEB / filename).read_bytes())
         elif path == "/api/config":
-            self.send_json(200, {"cleanup": self.server.cleanup})
+            self.send_json(200, {"cleanup": self.server.cleanup, "language": self.server.language})
         elif path == "/api/schedules":
             self.send_json(200, self.server.schedule_overview())
         elif path == "/api/entity-names":

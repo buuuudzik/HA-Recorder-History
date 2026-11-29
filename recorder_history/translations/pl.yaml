@@ -1,4 +1,7 @@
 configuration:
+  language:
+    name: Język interfejsu
+    description: Wybierz auto, aby użyć języka Home Assistant. Aby wymusić język, wybierz en (angielski), pl (polski), de (niemiecki), fr (francuski) lub es (hiszpański).
   backend:
     name: Silnik bazy danych
     description: Wybierz silnik używany przez Recorder w Home Assistant.

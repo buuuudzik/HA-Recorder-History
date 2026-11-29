@@ -1,25 +1,24 @@
 # Recorder History
 
-[English](DOCS.en.md)
+[Polski](DOCS.pl.md)
 
-Aplikacja dla Home Assistant OS z panelem w pasku bocznym. Obsługuje współczesny schemat Recorder w SQLite lub MariaDB na platformach amd64 i aarch64.
+Recorder History adds a sidebar panel to Home Assistant OS. It supports the current Recorder schema on SQLite and MariaDB on amd64 and aarch64.
 
-## Instalacja lokalna
+## Installation
 
-1. Skopiuj katalog `recorder_history` do udziału Samba `local_apps` albo do `/local_apps` przez Terminal & SSH. Na starszych instalacjach katalog może występować pod nazwą `addons`.
-2. W Home Assistant otwórz **Ustawienia → Aplikacje → Zainstaluj aplikację**. W menu sklepu wybierz **Sprawdź aktualizacje**. W sekcji aplikacji lokalnych wybierz **Recorder History**, zainstaluj ją i uruchom.
-3. Otwórz interfejs aplikacji. Włącz **Pokaż na pasku bocznym**, aby mieć do niego stały dostęp.
+Add the Git repository under **Settings → Apps → Install app → Repositories**. Install **Recorder History**, start it, and open its web interface. Enable **Show in sidebar** to pin the panel.
 
-Jeśli hostujesz całe repozytorium Git, możesz też dodać jego adres w menu repozytoriów w sklepie aplikacji Home Assistant.
+For a local install, copy `recorder_history` to the `local_apps` Samba share or to `/local_apps` from Terminal & SSH. Older installations may use `addons`. Check for updates in the app store, then install **Recorder History** from **Local apps**.
 
-## Konfiguracja
+## Configuration
 
-- `backend` wybiera bazę. Domyślne `sqlite` obsługuje plik wskazany przez `database`, domyślnie `home-assistant_v2.db`. Ścieżka jest względem katalogu konfiguracji Home Assistant.
-- `enable_cleanup` jest domyślnie wyłączone. Włącz tę opcję i uruchom ponownie aplikację, aby użyć przycisku usuwania. Przed pierwszym czyszczeniem wykonaj kopię zapasową bazy Recorder.
+- `language: auto` follows the Home Assistant interface. To override it, open the app’s **Configuration** tab, set **Interface language** to `en`, `pl`, `de`, `fr`, or `es`, and restart the app. In automatic mode the dashboard starts in English and shows a language picker if it cannot detect a supported Home Assistant language.
+- Set `backend: sqlite` for the default Recorder database. The `database` option is a path relative to the Home Assistant configuration directory and defaults to `home-assistant_v2.db`.
+- Cleanup is disabled by default. Back up Recorder before your first cleanup. To enable deletion, set `enable_cleanup: true` and restart the app.
 
 ### MariaDB
 
-Ustaw `backend: mariadb` i podaj dane bazy, z której korzysta Recorder. Dla aplikacji MariaDB w Home Assistant OS domyślny host to `core-mariadb`.
+Set `backend: mariadb` and enter the connection details for the database used by Recorder.
 
 ```yaml
 backend: mariadb
@@ -30,85 +29,81 @@ mariadb_user: homeassistant
 enable_cleanup: false
 ```
 
-Wpisz hasło w polu `mariadb_password` albo podaj odwołanie `!secret` w trybie YAML. Po zapisaniu uruchom aplikację ponownie. Raport i podgląd wymagają uprawnień `SELECT` do tabel `states`, `states_meta` i `state_attributes`. Czyszczenie wymaga także `UPDATE` i `DELETE` na `states`. Tabele muszą korzystać z InnoDB. Dla zewnętrznego serwera z zaufanym certyfikatem ustaw `mariadb_tls: true` i użyj nazwy hosta zgodnej z certyfikatem.
+Enter the password in `mariadb_password` or use a `!secret` reference in YAML mode. Save and restart the app. Reports and previews require `SELECT` on `states`, `states_meta`, and `state_attributes`. Cleanup also requires `UPDATE` and `DELETE` on `states`. Tables must use InnoDB. The optional `mariadb_analysis_timeout` sets the read timeout in seconds for analyses and cleanup and defaults to 600. For a server with a trusted TLS certificate, set `mariadb_tls: true` and use the hostname on the certificate.
 
-## Obsługa panelu
+## Using the dashboard
 
-Zakładka **Analiza** zawiera formularz i wyniki, **Wykaz encji** pokazuje pomiary encji, a **Historia operacji** zawiera zapisane zadania. Dłuższe tabele przewijają się we własnym obszarze.
+Use **Analysis** for the form and results, **Entity inventory** to browse measurements, and **Operation history** to reopen saved jobs. Longer tables scroll within their own region.
 
-**Podsumowanie bazy** pokazuje osobno łączny rozmiar plików SQLite (z uwzględnieniem plików WAL i dziennika, jeśli istnieją) albo oszacowanie tabel i indeksów MariaDB. Widok encji korzysta z zapisanych pomiarów wszystkich encji w wykazie, niezależnie od jego filtrów. Panel sumuje zapisane pełne pomiary, także w trakcie uzupełniania wykazu. Przy niepełnym wykazie w miejscu wykresu pokazuje przewijaną listę wszystkich encji bez pełnego pomiaru. Wykres pojawia się po zapisaniu kompletu pomiarów. Znajdź nowe encje i odśwież pomiary, aby uwzględnić ostatnie zmiany: wykaz może nie zawierać jeszcze nowych encji, a zapisane pomiary mogą pochodzić z różnych chwil. Panel pokazuje zakres ich dat i datę każdej encji. Suma ze współdzieleniem dodaje indywidualne pomiary encji, więc atrybuty współdzielone między encjami mogą zostać policzone więcej niż raz. Miary encji opisują wyłącznie historię stanów: pomijane są m.in. indeksy, wolne miejsce i statystyki długoterminowe. Wykres można przełączać między miarami: encje o udziale większym niż 1% są osobnymi wycinkami, a pozostałe tworzą grupę **Pozostałe**. Podsumowanie odczytuje wykaz bez uruchamiania nowego zadania ani zapisywania wyniku w historii.
+**Database summary** shows the size of SQLite database files, including WAL and journal files when present, or the estimated MariaDB tables and indexes size. The entity view uses saved measurements for every entity in the inventory, independently of its filters. If the inventory is empty or contains unmeasured entities, the panel asks you to complete the analysis there. Find new entities and refresh measurements to include recent changes: the inventory might not include newly recorded entities, and measurements can be from different times. The panel shows the measurement date range and each entity's date. The total with sharing sums individual entity measurements, so attributes shared between entities can be counted more than once. Entity measurements cover state history: indexes, free space and long-term statistics are excluded. Switch the chart between measures: entities above 1% appear separately and the rest are grouped as **Other**. The summary reads the inventory without starting a new job or saving an operation history entry.
 
-Panel wybiera pierwszy obsługiwany język z preferencji przeglądarki lub domyślnie używa angielskiego. Wybór **Polski** lub **English** można zmienić w panelu. Panel zapamiętuje go, gdy przeglądarka udostępnia pamięć lokalną.
+The dashboard uses the first supported language in your browser preferences and falls back to English. Choose **English** or **Polski** in the language selector to override it. The panel remembers the choice in browser storage when available.
 
-- **Raport rozmiaru** zestawia liczbę wpisów i przybliżony rozmiar każdej encji w zakresie. W rozmiarze logicznym każdy wpis ponownie dolicza swoje atrybuty. Suma ze współdzieleniem dolicza każdy współdzielony rekord atrybutów tylko raz. Oszacowanie obejmuje dane stanów, atrybuty i stały przybliżony koszt wiersza. Rozmiar bazy obejmuje dodatkowo m.in. indeksy, strony i wolne miejsce.
-- **Analiza zmienności i duplikatów** wylicza udział wpisów kwalifikujących się do usunięcia. Dla wartości liczbowych obowiązuje delta bezwzględna w jednostkach encji. Stany tekstowe muszą być identyczne. Porównanie odbywa się względem ostatniego zachowanego wpisu i wymaga identycznych zapisanych atrybutów. Pierwszy i ostatni wpis w wybranym zakresie są zachowywane.
-- **Usuwanie wybranego stanu** dopasowuje pełną wartość, np. `unavailable`, z uwzględnieniem wielkości liter i spacji. Analiza i usuwanie wymagają jawnej listy encji. Dwa ostatnio zapisane wiersze danej encji są chronione w obu trybach.
-- Daty stosują strefę przeglądarki. Początek jest włączny, a koniec wyłączny. Puste pola dat oznaczają całą dostępną historię.
+- **Size report** counts entries and estimates size by entity. Logical size counts attributes for every entry. The size with sharing counts each shared attribute record once across the range. Estimates exclude database indexes, page overhead, and free space.
+- **Variation and duplicate analysis** estimates the share of the selected history that can be removed. The numeric delta uses the entity’s units. The comparison uses the last retained state and requires identical stored attributes. Text states must match exactly. The first and last entries in the selected range are retained.
+- **Remove a specific state** matches the entire value, including case and spaces. For both cleanup operations, select at least one entity. The two most recently written entries per entity are protected.
+- Dates use the browser time zone. The start is inclusive and the end is exclusive. Leave both dates blank to include all available history.
 
-Podgląd upraszczania i usuwania stanu pokazuje do 100 kolejnych wpisów, w tym okolicę pierwszego wpisu zakwalifikowanego do usunięcia. Kolumna **Decyzja** oznacza wpisy zachowane i przeznaczone do usunięcia.
+Simplification and state removal previews show up to 100 consecutive entries around the first match, when one exists. The **Decision** column marks which entries will be kept or deleted.
 
-Po zatwierdzeniu aplikacja używa listy z ostatniego podglądu, dostępnej przez dwie godziny od zakończenia analizy i do restartu dodatku. Sprawdza wyłącznie planowane wiersze i potrzebne powiązania. MariaDB zatwierdza po maksymalnie 2000 usunięć na transakcję. Po przerwaniu lub błędzie zatwierdzone partie pozostają usunięte. Aby kontynuować, wygeneruj świeży podgląd. Czyszczenie dotyczy stanów Recorder i odłącza odwołania do usuniętych wierszy podobnie jak mechanizm czyszczenia Recorder. Może to wpłynąć na wpisy wyświetlane w dzienniku aktywności. Istniejące statystyki długoterminowe są przechowywane osobno. Recorder sam obsługuje osierocone współdzielone atrybuty. Zwolnione miejsce może być wykorzystane przez kolejne zapisy. Rozmiar pliku bazy po usunięciu może pozostać taki sam.
+After confirmation, the app uses the most recent cleanup plan, available for two hours after analysis and until the app restarts. It checks the planned rows and their relevant context. MariaDB commits batches of up to 2,000 deletions per transaction. Committed deletions remain in effect after cancellation or failure. Generate a fresh preview before continuing. Cleanup clears references to deleted Recorder rows and can affect the activity log. Long-term statistics are stored separately. Recorder manages orphaned shared attributes. The database can reuse freed space and its file size may stay the same.
 
-Ponowna weryfikacja i usunięcie mogą opóźnić zapisy Recorder przy dużym zakresie. SQLite blokuje równoległe zapisy, a MariaDB blokuje odczytywane rekordy i zakresy w transakcji czyszczenia. Przy dużej bazie zacznij od jednej encji i krótkiego przedziału.
+Rechecking and deleting a large range can delay Recorder writes. Begin with one entity and a short range when working with a large database.
 
-### Wzory encji
+### Entity patterns
 
-W polu **Identyfikatory encji** możesz wpisać wzór, np. `sensor.ble_rssi_*`, i kliknąć **Rozwiń wzory**. Panel zastąpi wzory posortowaną listą identyfikatorów z bazy Recorder. `*` pasuje do dowolnej liczby znaków, a `?` do dokładnie jednego. Wzory i pełne identyfikatory można łączyć. Panel rozwija wzory także przy uruchomieniu raportu lub podglądu. Wynik może zawierać do 500 encji. Operacja **Usuń historię encji** wymaga dokładnie jednej encji po rozwinięciu wzoru.
+Enter a pattern such as `sensor.ble_rssi_*` in **Entity IDs**, then select **Expand patterns**. The dashboard replaces each pattern with matching Recorder entity IDs in a sorted list. `*` matches any number of characters and `?` matches one. You can mix patterns and exact IDs. Starting a report or preview also expands patterns. The resulting list is limited to 500 entities. **Purge entity history** requires exactly one entity after expansion.
 
-## Historia operacji i anulowanie
+## Operation history and cancellation
 
-Panel zapisuje raporty rozmiaru, analizy duplikatów, podglądy usuwania stanów i wykonane czyszczenia. Historia pokazuje zakres, czas, wynik lub przyczynę niepowodzenia. Przycisk **Usuń z historii** usuwa wyłącznie zapis operacji z danych aplikacji. Historia pozostaje dostępna po restarcie. Aby wykonać czyszczenie na podstawie zapisanego wyniku, uruchom świeży podgląd.
+The dashboard saves size reports, duplicate analyses, state removal previews, and cleanup runs. History shows the scope, timing, result, or failure reason. **Remove from history** deletes the saved operation from the app’s data. History survives restarts. Generate a fresh preview to apply a cleanup shown in history.
 
-W trakcie pracy panel pokazuje bieżący etap i czas od rozpoczęcia. **Przerwij operację** działa przed zatwierdzeniem transakcji. W MariaDB aplikacja kończy własną sesję zadania, co wycofuje niezapisane zmiany. Log aplikacji zawiera identyfikator zadania, kolejność etapów, czasy i status końcowy.
+While an operation runs, the dashboard shows its stage and elapsed time. **Cancel operation** is available before the transaction commits. On MariaDB the app terminates its own job session, which rolls back uncommitted changes. The app log records the job ID, stages, timings, and final status.
 
-Po wpisaniu jednej encji panel podpowiada zapisane operacje, które jej dotyczyły. Obejmuje to raporty zbiorcze, w których encja wystąpiła w wynikach. Przycisk **Pokaż wszystkie operacje** przywraca pełną historię.
+Enter one entity to find saved operations involving it. The list includes reports covering multiple entities if the entity appears in their results. Select **Show all operations** to return to the full history.
 
-## Usuwanie historii encji
+## Purging entity history
 
-Wybierz **Usuń historię encji** i wpisz dokładnie jeden identyfikator. Podaj **0** dla całej zapisanej historii stanów albo liczbę ostatnich dni do zachowania. Po podglądzie i potwierdzeniu Recorder przyjmuje zlecenie przez `recorder.purge_entities` i wykonuje je w tle. Recorder używa własnej konfiguracji bazy, więc sprawdź, czy panel odczytuje tę samą bazę. Wysłanego zlecenia panel nie może przerwać. Operacja jest jednorazowa, a Recorder nadal zbiera nowe dane i przechowuje statystyki długoterminowe osobno.
+Choose **Purge entity history** and enter exactly one entity ID. Use **0** for all recorded state history or enter the number of recent days to retain. After preview and confirmation, the app submits `recorder.purge_entities` and Recorder runs it in the background against its active database. Make sure the dashboard reads that same database. The dashboard cannot cancel a submitted purge. The operation runs once, and Recorder continues collecting new data. Long-term statistics are stored separately.
 
-Po ukończeniu operacji panel pokazuje jej czas trwania. Dla czyszczenia zlecanego Recorderowi podaje czas wysłania zlecenia. W zapisanej operacji **Usuń historię encji** przycisk **Przygotuj ponowne usunięcie** tworzy nowy podgląd z tą samą encją i liczbą dni. Późniejsze czyszczenie oznacza wcześniejsze wyniki jako **Prawdopodobnie nieaktualne**, jeśli mogło objąć te same encje i zakres czasu.
+Completed operations show their duration. For a Recorder purge, the panel shows the submission time. Use **Prepare a new deletion** in a saved entity purge to generate a new preview with the same entity and retention period. Later cleanup flags earlier results as **Possibly outdated** when the affected entities and time ranges may overlap.
 
-## Wykaz encji
+## Entity inventory
 
-- **Przeanalizuj całą historię** zapisuje pomiar każdej encji po kolei. W trakcie widać postęp i aktualną encję. Jeśli przerwiesz zadanie, gotowe pomiary zostaną w wykazie.
-- **Znajdź nowe encje** dodaje pozycje wykryte w Recorderze bez skanowania ich historii. **Przeanalizuj encje bez pomiaru** uzupełnia brakujące wyniki.
-- Wykaz można przeszukać, posortować po liczbie wpisów lub rozmiarze i ograniczyć do encji bez pomiaru. Przycisk **Odśwież dane tej encji** powtarza pomiar, a **Wybierz tę encję w formularzu raportu** wpisuje ją w formularzu, skąd można uruchomić szczegółowy raport lub analizę.
+- **Analyze full history** scans and saves one entity at a time. The dashboard shows progress and the current entity. Completed measurements remain available after cancellation.
+- **Find new entities** adds newly discovered entities without scanning their history. **Analyze unmeasured entities** fills in the missing measurements.
+- Search by entity ID, sort by entry count or size, or show only entities without measurements. Use the refresh button to repeat one measurement and the open button to put that entity in the report form for further analysis.
 
-Pomiar zawiera liczbę wpisów, rozmiar logiczny, rozmiar z uwzględnieniem współdzielonych atrybutów i datę pomiaru. Wykaz przechowuje ostatni zakończony pomiar każdej encji i pozostaje dostępny po restarcie. Dane dotyczą całej dostępnej historii z chwili pomiaru.
+Each saved measurement shows entry count, logical size, size with shared attributes, and measurement time. The last completed measurement for each entity survives app restarts and reflects its full history at the time of measurement.
 
-Przycisk **Wstrzymaj** przy pasku postępu pozwala zakończyć bieżący pomiar i zatrzymać się przed następną encją. **Wznów analizę** kontynuuje to samo zadanie. Pauza działa także po odświeżeniu panelu, dopóki aplikacja działa.
+Use **Pause** next to the progress bar to finish the current measurement and pause before the next entity. **Continue analysis** resumes the same job. The pause survives a dashboard reload while the app keeps running.
 
-Przycisk odświeżania w wierszu wykazu jest dostępna także podczas skanowania. Po kliknięciu encja wskakuje na początek kolejki i zostanie zmierzona po bieżącej. Gdy kolejka jest bezczynna, pomiar rusza od razu. Podczas ręcznej pauzy encja oczekuje na wznowienie.
+The row’s refresh button remains available during a scan. It moves the entity to the front of the queue, immediately after the current measurement. If the scanner is idle, the measurement starts immediately. A manually paused scan waits for you to resume it.
 
-Przycisk rozmiaru w wierszu pokazuje bieżące oznaczenie. Wybierz jeden, dwa lub trzy słupki, aby oznaczyć encję jako małą, średnią lub bardzo dużą. Wybierz `?`, aby usunąć oznaczenie. Oznaczenie jest zapisywane. Kalendarz ze znacznikiem wskazuje powiązany harmonogram.
+The size button in each row shows the current mark. Choose one, two or three bars to mark the entity as small, medium or very large. Choose `?` to clear the saved mark. A calendar with a check indicates a linked schedule.
 
-Ikony nad tabelą niezależnie włączają widoczność każdej kategorii. Domyślnie małe encje są ukryte. Ikona lejka odświeża wszystkie pozycje pasujące do wyszukiwania i filtrów, również te z dalszych stron.
+The icons above the table toggle each size category independently. Small entities are hidden by default. The funnel refreshes all entities matching the current search and filters, including those on later pages.
 
 ## Easy Mode
 
-Easy Mode pokazuje pokrycie analizy dla znanych encji. Pomiar brakujących encji ponownie sprawdza katalog Recorder. Przy największych encjach można utworzyć lub edytować harmonogram i uruchomić wybrany tryb. Historia operacji jest dostępna w osobnej zakładce i przez skrót w Easy Mode.
+Easy Mode shows measurement coverage for known entities. Measuring missing entities also checks the Recorder catalog for new ones. Create, edit or manually run a schedule next to the largest entities. Operation history is available in its own tab and via a shortcut in Easy Mode.
 
-Wykres korzysta z zapisanej historii czujnika `repack_data_free_sensor`. Szacunek miejsca do odzyskania korzysta z wolnych stron SQLite lub z metadanych tabel MariaDB z osobnymi plikami InnoDB. W MariaDB odczyt tych metadanych wymaga uprawnienia `PROCESS`.
+The chart uses recorded history of the `repack_data_free_sensor` sensor. The reclaim estimate uses free pages in SQLite or metadata for MariaDB tables with individual InnoDB files. In MariaDB, reading that metadata requires the `PROCESS` privilege.
 
-## Konserwacja bazy
+## Database maintenance
 
-Zakładka **Konserwacja** zleca wbudowaną akcję `recorder.purge` z `repack: true`. Wymaga `enable_cleanup`, kopii zapasowej oraz potwierdzenia, że konfiguracja aplikacji wskazuje na aktywną bazę Recorder. Podanie liczby dni obejmuje usuwanie starszych danych w całej bazie. Puste pole wysyła okres 365 000 dni, żeby zachować istniejącą historię Home Assistant.
+The **Maintenance** tab submits the built-in `recorder.purge` action with `repack: true`. Enable `enable_cleanup`, make a backup, and confirm the app points to Recorder’s active database. Entering a retention period removes older data across the entire database. Leaving it blank sends 365,000 days to retain existing Home Assistant history.
 
-Po sprawdzeniu rozmiaru bazy aplikacja wymaga co najmniej dwukrotności tego rozmiaru plus 512 MiB wolnego miejsca. SQLite korzysta z pomiaru wolnego miejsca na dysku pliku bazy. Dla MariaDB podaj `repack_data_free_sensor` i `repack_temp_free_sensor`. Muszą to być czujniki rzeczywistych dysków danych i plików tymczasowych serwera MariaDB, raportujące wolne miejsce w jednostkach B, GB, GiB lub innych wielokrotnościach bajtów. Jeśli bazę i pliki tymczasowe przechowujesz na tym samym dysku, możesz podać tę samą encję. Jeśli serwer używa kilku dysków tymczasowych, podaj czujnik raportujący najmniej wolnego miejsca wśród nich. Aplikacja blokuje uruchomienie przy niedostępnym lub starszym niż 5 minut odczycie oraz przy niewystarczającym miejscu.
+Each checked volume needs at least twice the estimated database size plus 512 MiB of free space. For SQLite the app checks the database volume directly. For MariaDB, configure `repack_data_free_sensor` and `repack_temp_free_sensor` with sensors that report free space on the actual MariaDB data and temporary volumes. Use bytes or a supported byte-based unit, such as GB or GiB. If both directories share one volume, the two settings can use the same sensor. If MariaDB uses multiple temporary volumes, use a sensor reporting the smallest available space. Unavailable readings, readings older than five minutes, or insufficient free space block repack.
 
-Kontrola jest ponawiana przed wysłaniem, a Recorder wykonuje zadanie w tle. Wolne miejsce może się zmienić przed rozpoczęciem przebudowy. [Wymagania dotyczące miejsca](https://www.home-assistant.io/integrations/recorder/#disk-space-requirements) · [Akcja Recorder](https://www.home-assistant.io/actions/recorder.purge/)
+The app checks space again just before submitting. Recorder executes the job in the background. Free space can change before the rebuild starts. [Disk space requirements](https://www.home-assistant.io/integrations/recorder/#disk-space-requirements) · [Recorder action](https://www.home-assistant.io/actions/recorder.purge/)
 
-### Utrata połączenia z MariaDB podczas analizy
+In **Maintenance**, select a single MariaDB table to run `OPTIMIZE TABLE` on that table. The space check uses the selected table’s size. The MariaDB account needs `SELECT` and `INSERT` privileges on the target table.
 
-Opcja `mariadb_analysis_timeout` określa czas oczekiwania na dane z MariaDB podczas analiz i czyszczenia. Domyślnie wynosi 600 sekund. Po utracie połączenia w trakcie pomiaru encji aplikacja zapisuje jej identyfikator w logu i ponawia pomiar na nowym połączeniu. Jeśli ponowna próba się nie powiedzie, zapisane pomiary pozostają w wykazie. Po sprawdzeniu logów MariaDB możesz uruchomić **Przeanalizuj encje bez pomiaru**.
+## Schedules and direct cleanup
 
-W **Konserwacji** możesz też wybrać jedną tabelę z bazy MariaDB. Dodatek wykonuje wtedy `OPTIMIZE TABLE` na tej tabeli i sprawdza wolne miejsce na podstawie jej rozmiaru. Konto MariaDB potrzebuje uprawnień `SELECT` i `INSERT` do wybranej tabeli.
+In **Schedules**, choose a single entity and either simplify with a delta or purge its history with a retention period. For simplification, the period excludes recent days. Use **Deduplicate all history** to skip that limit on subsequent runs or **Deduplicate all history now** to skip it once without changing the schedule. Both use the configured delta and optional extra state. These options are available only for simplification. Schedules can run once, daily, weekly or monthly and retain their selected time zone. They skip months without the selected day and nonexistent local times during clock changes.
 
-## Harmonogramy i czyszczenie bez podglądu
+**Run now** starts a cleanup even when its schedule is paused. **Pause** stops future automatic runs. **Cancel operation** stops work controlled by the add-on. Purges already queued with Recorder continue in the background. The add-on persists the queue and starts one job at a time in due order. For repeated requests, choose to skip new requests, keep one waiting run (the default), or queue every run including missed times after downtime. Pausing, deleting, or editing a schedule clears its waiting runs. Jobs handed off to Recorder continue under Home Assistant’s own execution rules. Operation history displays the schedule name. **Test without deleting** runs a read-only preview with the schedule settings and saves the result in operation history. The next scheduled time stays the same.
 
-W zakładce **Harmonogramy** wybierz jedną encję i ustaw uproszczenie z deltą lub usunięcie historii z okresem zachowania. Przy uproszczeniu okres zachowania wyznacza, ile ostatnich dni pominąć. **Deduplikuj całą historię** pomija ten limit w kolejnych wykonaniach. **Deduplikuj teraz całą historię** może pominąć go jednorazowo, bez zmiany harmonogramu. Obie opcje stosują deltę i ewentualny dodatkowy stan do usunięcia. Są dostępne wyłącznie przy upraszczaniu. Możesz wybrać termin jednorazowy, codzienny, tygodniowy albo miesięczny. Harmonogram używa strefy zapisanej przy jego utworzeniu. Pomija miesiące bez wybranego dnia i godziny nieistniejące przy zmianie czasu.
-
-**Uruchom teraz** wykonuje zadanie od razu, także gdy harmonogram jest wstrzymany. **Wstrzymaj** wyłącza przyszłe uruchomienia. **Przerwij operację** zatrzymuje trwające zadanie, dopóki zarządza nim dodatek. Zadania usuwania całej historii, które przyjął już Recorder, nadal wykonują się w tle. Dodatek zapisuje kolejkę i uruchamia zadania pojedynczo w kolejności terminów. Dla kolejnych zgłoszeń tego samego harmonogramu można pominąć nowe zgłoszenie, zachować jedno oczekujące (domyślnie) albo kolejkować wszystkie, również terminy z czasu przerwy w działaniu dodatku. Wstrzymanie, usunięcie lub edycja harmonogramu usuwa jego oczekujące zadania. Operacje zlecone bezpośrednio do Recorder wykonują się dalej we własnym trybie Home Assistant. Historię wykonania znajdziesz pod nazwą harmonogramu. **Test bez usuwania** pokazuje przewidywany wynik na podstawie ustawień harmonogramu i zapisuje go w historii jako test. Kolejny termin pozostaje ten sam.
-
-W analizie ustaw liczbę wpisów próbki od 1 do 1000. Wykres jest dostępny dla próbki z co najmniej dwiema wartościami liczbowymi jednej encji. Przy upraszczaniu możesz podać dodatkowy dokładny stan do usunięcia. Podgląd pokazuje do 30 znalezionych stanów nieliczbowych. **Wyczyść teraz** wybiera kandydatów i od razu wykonuje czyszczenie po potwierdzeniu.
+Set the sample to 1–1,000 entries. The chart is available for a single entity with at least two numeric values in the sample. Simplification can additionally remove an exact state, with up to 30 non-numeric states listed in the preview. **Clean up now** selects and removes candidates immediately after confirmation.
