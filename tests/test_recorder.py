@@ -218,6 +218,8 @@ class RecorderTest(unittest.TestCase):
             ready = repack.space()
             self.assertTrue(ready["ready"])
             self.assertGreater(ready["allocated"], 0)
+            if isinstance(backend, MariaDB):
+                self.assertIn("states", {table["name"] for table in ready["tables"]})
             self.assertEqual(ready["required"], 2 * ready["allocated"] + RESERVE_BYTES)
 
             disk.return_value = SimpleNamespace(free=0)
@@ -225,6 +227,16 @@ class RecorderTest(unittest.TestCase):
             with self.assertRaisesRegex(RequestError, "repackLowSpace"):
                 repack.run(payload, job)
             queue.assert_not_called()
+            override = {**payload, "override_space_check": True}
+            with self.assertRaisesRegex(RequestError, "repackConfirmationRequired"):
+                repack.run({**override, "confirmed": False}, job)
+            with self.assertRaisesRegex(RequestError, "cleanupForbidden"):
+                Repack(backend, False, options).run(override, job)
+            override_job = JobControl("override", "repack", True, backend.name)
+            with self.assertLogs(level="WARNING"):
+                self.assertTrue(repack.run(override, override_job)["queued"])
+            queue.assert_called_once_with(30)
+            queue.reset_mock()
 
             disk.return_value = SimpleNamespace(free=10**10)
             sensor.side_effect = None

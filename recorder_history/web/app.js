@@ -890,6 +890,7 @@ config.then(({ cleanup }) => {
   cleanupAllowed = Boolean(cleanup);
   showOperation();
   renderSchedules();
+  updateRepackControls();
 });
 
 $("direct-cleanup").addEventListener("click", async () => {
@@ -1225,8 +1226,9 @@ function renderHistoryDetail() {
     scopeItems.splice(1, 1, t(scope.keep_days === 0 ? "purgeAll" : "historyKeepDays", { days: scope.keep_days ?? "—" }));
   }
   if (entry.operation === "repack") {
-    $("history-scope").textContent = scope.keep_days === 365000 ? t("repackKeepAll")
+    const retention = scope.keep_days === 365000 ? t("repackKeepAll")
       : t("historyKeepDays", { days: scope.keep_days ?? "—" });
+    $("history-scope").textContent = scope.override_space_check ? `${retention} · ${t("repackOverride")}` : retention;
   } else {
     $("history-scope").textContent = (entry.operation === "inventory" ? scopeItems.slice(0, 1) : scopeItems).join(" · ");
   }
@@ -1828,8 +1830,12 @@ let repackRequest = 0;
 let repackFeedback;
 
 function updateRepackControls() {
-  $("start-repack").disabled = busy || Boolean(active) || repackChecking
-    || !repackCheck?.ready || !$("repack-confirmed").checked;
+  const allowOverride = cleanupAllowed && Boolean(repackCheck) && !repackCheck.ready
+    && repackCheck.reason !== "cleanupForbidden";
+  $("repack-override-field").hidden = !allowOverride;
+  $("repack-override").disabled = !allowOverride || busy || repackChecking;
+  $("start-repack").disabled = !cleanupAllowed || busy || Boolean(active) || repackChecking
+    || !(repackCheck?.ready || (allowOverride && $("repack-override").checked)) || !$("repack-confirmed").checked;
   $("check-repack").disabled = repackChecking;
   const job = active?.operation === "repack" ? active : undefined;
   $("repack-active").hidden = !job;
@@ -1853,11 +1859,18 @@ function renderRepack() {
     }
     metrics(values, "repack-space");
   }
+  const tables = check?.tables ?? [];
+  $("repack-preview").hidden = !tables.length;
+  if (tables.length) {
+    table("repack-tables", [t("repackTable"), t("repackDatabaseSize")],
+      tables.map((row) => [row.name, bytes(row.allocated)]));
+  }
   updateRepackControls();
 }
 
 async function checkRepack() {
   const request = ++repackRequest;
+  $("repack-override").checked = false;
   repackChecking = true;
   renderRepack();
   try {
@@ -1875,6 +1888,7 @@ async function checkRepack() {
 
 $("check-repack").addEventListener("click", checkRepack);
 $("repack-confirmed").addEventListener("change", updateRepackControls);
+$("repack-override").addEventListener("change", updateRepackControls);
 $("repack-days").addEventListener("input", () => {
   $("repack-confirmed").checked = false;
   updateRepackControls();
@@ -1883,12 +1897,15 @@ $("repack-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if ($("start-repack").disabled) return;
   const days = $("repack-days").value;
+  const override = !repackCheck?.ready && $("repack-override").checked;
+  if (override && !window.confirm(t("repackOverrideConfirm"))) return;
   $("repack-confirmed").checked = false;
+  $("repack-override").checked = false;
   repackFeedback = { key: "repackChecking" };
   setBusy(true);
   renderRepack();
   try {
-    await run({ operation: "repack", keep_days: days ? Number(days) : 365000, confirmed: true });
+    await run({ operation: "repack", keep_days: days ? Number(days) : 365000, confirmed: true, override_space_check: override });
     repackFeedback = { key: "repackQueued" };
   } catch (error) {
     repackFeedback = { key: error.message, values: { detail: error.cause } };

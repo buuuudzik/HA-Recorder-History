@@ -68,7 +68,20 @@ class Repack:
         }
 
     def space(self, control=None):
-        allocated = database_size(self.backend, control)
+        tables = []
+        if isinstance(self.backend, MariaDB) and control is None:
+            with self.backend.transaction(write=False) as db:
+                rows, _ = db.execute("""
+                    SELECT TABLE_NAME AS name,
+                           COALESCE(DATA_LENGTH, 0) + COALESCE(INDEX_LENGTH, 0) AS allocated
+                    FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
+                    ORDER BY allocated DESC, name
+                """)
+            allocated = sum(int(row["allocated"]) for row in rows)
+            tables = [{"name": row["name"], "allocated": int(row["allocated"])} for row in rows[:10]]
+        else:
+            allocated = database_size(self.backend, control)
         if isinstance(self.backend, SQLite):
             try:
                 free = shutil.disk_usage(self.backend.path.parent).free
@@ -81,7 +94,7 @@ class Repack:
             now = time.time()
             valid = all(isinstance(entity, str) and ENTITY_ID.fullmatch(entity) for entity in self.sensors.values())
             if not valid:
-                return self.result(allocated, volumes, "repackSensorsRequired")
+                return self.result(allocated, volumes, "repackSensorsRequired", tables)
             for label, entity in self.sensors.items():
                 if control:
                     control.check()
@@ -92,10 +105,10 @@ class Repack:
                         values[entity] = None
                 volumes.append({"label": label, "free": values[entity], "sensor": entity})
             if any(volume["free"] is None for volume in volumes):
-                return self.result(allocated, volumes, "repackSensorInvalid")
-        return self.result(allocated, volumes)
+                return self.result(allocated, volumes, "repackSensorInvalid", tables)
+        return self.result(allocated, volumes, tables=tables)
 
-    def result(self, allocated, volumes, reason=None):
+    def result(self, allocated, volumes, reason=None, tables=None):
         required = 2 * allocated + RESERVE_BYTES
         if not reason:
             if allocated <= 0:
@@ -105,7 +118,7 @@ class Repack:
             elif not self.cleanup:
                 reason = "cleanupForbidden"
         return {"backend": self.backend.name, "allocated": allocated, "required": required,
-                "volumes": volumes, "ready": reason is None, "reason": reason}
+                "volumes": volumes, "ready": reason is None, "reason": reason, "tables": tables or []}
 
     def run(self, payload, control):
         if not self.cleanup:
@@ -115,12 +128,18 @@ class Repack:
         days = payload.get("keep_days")
         if type(days) is not int or not 1 <= days <= MAX_KEEP_DAYS:
             raise RequestError("invalidRepackDays")
-        with control.phase("repackChecking"):
-            check = self.space(control)
-            if not check["ready"]:
-                raise RequestError(check["reason"])
-            logging.info("Job %s: repack preflight passed; required=%s bytes free=%s",
-                         control.id, check["required"], [volume["free"] for volume in check["volumes"]])
+        override = payload.get("override_space_check", False)
+        if type(override) is not bool:
+            raise RequestError("invalidData")
+        if override:
+            logging.warning("Job %s: repack submitted with disk space verification explicitly bypassed", control.id)
+        else:
+            with control.phase("repackChecking"):
+                check = self.space(control)
+                if not check["ready"]:
+                    raise RequestError(check["reason"])
+                logging.info("Job %s: repack preflight passed; required=%s bytes free=%s",
+                             control.id, check["required"], [volume["free"] for volume in check["volumes"]])
         control.finish()
         with control.phase("repackSubmitting"):
             queue_repack(days)

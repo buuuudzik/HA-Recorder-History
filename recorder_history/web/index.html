@@ -366,6 +366,11 @@
         <p class="hint" data-i18n="repackSpaceHint"></p>
         <div id="repack-space" class="metrics" hidden></div>
         <p id="repack-check-status" role="status"></p>
+        <details id="repack-preview" hidden>
+          <summary data-i18n="repackPreview">Largest tables before repack</summary>
+          <p class="hint" data-i18n="repackPreviewHint"></p>
+          <div id="repack-tables" class="table-scroll" role="region" tabindex="0" data-aria-label="repackPreview"></div>
+        </details>
         <form id="repack-form">
           <label for="repack-days" data-i18n="repackKeepDays">Days to retain</label>
           <input id="repack-days" type="number" min="1" max="365000" step="1"
@@ -374,6 +379,10 @@
           <label class="checkbox-label repack-confirmation">
             <input id="repack-confirmed" type="checkbox">
             <span data-i18n="repackAcknowledge"></span>
+          </label>
+          <label class="checkbox-label repack-confirmation" id="repack-override-field" hidden>
+            <input id="repack-override" type="checkbox">
+            <span data-i18n="repackOverride">Continue without verifying disk space</span>
           </label>
           <button id="start-repack" type="submit" data-i18n="repackStart" disabled>Queue repack</button>
         </form>

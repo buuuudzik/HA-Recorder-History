@@ -2,6 +2,11 @@
 
 const messages = {
   "en": {
+    "repackOverride": "Skip disk space check for this run",
+    "repackOverrideConfirm": "Submit without checking disk space? If the disk fills up, repack and Recorder writes may fail.",
+    "repackPreview": "Largest tables before repack",
+    "repackPreviewHint": "Current estimates include data and indexes. These sizes do not predict how much space repack will reclaim.",
+    "repackTable": "Table",
     "extraStates": "Also delete these states (optional)",
     "exactStates": "States to delete",
     "stateListHint": "Enter one exact state per line. Case and spaces matter.",
@@ -396,6 +401,11 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "repackOverride": "Pomiń kontrolę wolnego miejsca przy tym uruchomieniu",
+    "repackOverrideConfirm": "Zlecić repack bez kontroli wolnego miejsca? Zapełnienie dysku może przerwać repack i bieżące zapisy Recorder.",
+    "repackPreview": "Największe tabele przed repackiem",
+    "repackPreviewHint": "Szacunki obejmują dane i indeksy. Z tych rozmiarów nie można wyliczyć, ile miejsca odzyska repack.",
+    "repackTable": "Tabela",
     "extraStates": "Usuń dodatkowo te stany (opcjonalnie)",
     "exactStates": "Stany do usunięcia",
     "stateListHint": "Wpisz jeden dokładny stan w każdym wierszu. Wielkość liter i spacje mają znaczenie.",
@@ -790,6 +800,11 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "repackOverride": "Speicherplatzprüfung für diesen Lauf überspringen",
+    "repackOverrideConfirm": "Ohne Speicherplatzprüfung starten? Bei vollem Datenträger können Komprimierung und Recorder-Schreibvorgänge fehlschlagen.",
+    "repackPreview": "Größte Tabellen vor der Komprimierung",
+    "repackPreviewHint": "Die Schätzung umfasst Daten und Indizes. Daraus lässt sich der freigebbare Speicher nicht ableiten.",
+    "repackTable": "Tabelle",
     "extraStates": "Diese Zustände zusätzlich löschen (optional)",
     "exactStates": "Zu löschende Zustände",
     "stateListHint": "Gib pro Zeile einen exakten Zustand ein. Großschreibung und Leerzeichen sind relevant.",
@@ -1184,6 +1199,11 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "repackOverride": "Ignorer le contrôle de l’espace pour cette exécution",
+    "repackOverrideConfirm": "Lancer sans vérifier l’espace disque ? Si le disque se remplit, le compactage et les écritures de Recorder peuvent échouer.",
+    "repackPreview": "Plus grandes tables avant compactage",
+    "repackPreviewHint": "Les estimations incluent les données et les index. Elles ne prédisent pas l’espace récupérable.",
+    "repackTable": "Table",
     "extraStates": "Supprimer aussi ces états (facultatif)",
     "exactStates": "États à supprimer",
     "stateListHint": "Saisissez un état exact par ligne. Respectez les majuscules et les espaces.",
@@ -1578,6 +1598,11 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "repackOverride": "Omitir la comprobación de espacio en esta ejecución",
+    "repackOverrideConfirm": "¿Enviar sin comprobar el espacio? Si el disco se llena, la compactación y las escrituras de Recorder pueden fallar.",
+    "repackPreview": "Tablas más grandes antes de compactar",
+    "repackPreviewHint": "Las estimaciones incluyen datos e índices. No predicen cuánto espacio se recuperará.",
+    "repackTable": "Tabla",
     "extraStates": "Eliminar también estos estados (opcional)",
     "exactStates": "Estados que se eliminarán",
     "stateListHint": "Introduce un estado exacto por línea. Las mayúsculas y los espacios cuentan.",

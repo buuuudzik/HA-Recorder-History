@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.22
+
+- Add a one-run disk-space override for repack and a preview of the largest MariaDB tables.
+
 ## 0.9.21
 
 - Allow multiple exact states in state cleanup and as additional targets during deduplication.
