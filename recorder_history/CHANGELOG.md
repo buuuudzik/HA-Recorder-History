@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.11
+
+- Add separate controls to clear saved entity measurements and operation history.
+
 ## 0.10.10
 
 - Put the schedule list first and move schedule editing to a dialog.

@@ -442,6 +442,12 @@ class RecorderTest(unittest.TestCase):
             with patch("inventory.PAGE_SIZE", 1):
                 self.assertTrue(inventory.list("", False, 0, "size")["more"])
                 self.assertEqual(inventory.list("", False, 1, "size")["entities"][0]["entity"], "sensor.other")
+            self.assertEqual(inventory.clear_measurements(), 2)
+            row = inventory.list("", False, 0, "size", "large")["entities"][0]
+            self.assertEqual((row["entity"], row["mark"]), ("sensor.test", "large"))
+            self.assertIsNone(row["entries"])
+            self.assertEqual(inventory.coverage()["measured"], 0)
+            self.assertEqual(run(backend, {"operation": "report"}, b"test-key", False)["entries"], 10)
 
     def verify_expand(self, backend):
         with backend.transaction(write=True) as db:
@@ -574,6 +580,11 @@ class RecorderTest(unittest.TestCase):
             self.assertTrue(history.delete("simplify"))
             self.assertIsNone(history.get("simplify"))
             self.assertIsNotNone(history.get("report"))
+            pending = JobControl("running", "remove", True, "SQLite")
+            history.start(pending, {"entities": "sensor.test"})
+            self.assertEqual(history.clear(), 3)
+            self.assertEqual([entry["id"] for entry in history.list(0)["entries"]], ["running"])
+            self.assertEqual([entry["id"] for entry in history.list(0, "sensor.test")["entries"]], ["running"])
 
     def test_inventory_summary_ignores_pagination_and_other_catalogs(self):
         with tempfile.TemporaryDirectory() as directory:

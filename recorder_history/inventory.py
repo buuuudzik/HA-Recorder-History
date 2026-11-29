@@ -93,6 +93,13 @@ class Inventory:
             rows = db.execute("SELECT entity FROM inventory WHERE catalog = ? ORDER BY entity", (self.key,))
             return [row["entity"] for row in rows]
 
+    def clear_measurements(self):
+        with self.history.connect() as db:
+            return db.execute("""
+                UPDATE inventory SET measured = NULL, entries = NULL, logical_bytes = NULL, stored_bytes = NULL
+                WHERE measured IS NOT NULL
+            """).rowcount
+
     def coverage(self):
         with self.history.connect() as db:
             row = db.execute("""

@@ -466,7 +466,7 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("cancel", "pause", "resume"):
             self.control_job(job_id, action)
             return
-        if self.path not in ("/api/jobs", "/api/entities/expand", "/api/inventory/refresh", "/api/inventory/mark", "/api/schedules"):
+        if self.path not in ("/api/jobs", "/api/entities/expand", "/api/inventory/refresh", "/api/inventory/mark", "/api/inventory/clear", "/api/history/clear", "/api/schedules"):
             self.send_json(404, {"error": "notFound"})
             return
         if (self.headers.get("X-Recorder-Request") != "1"
@@ -500,6 +500,19 @@ class Handler(BaseHTTPRequestHandler):
                 response = self.server.schedule_action(payload)
             elif self.path == "/api/inventory/refresh":
                 response = self.server.refresh_entity(payload.get("entity"))
+            elif self.path in ("/api/inventory/clear", "/api/history/clear"):
+                if payload.get("confirmed") is not True:
+                    raise RequestError("invalidData")
+                if self.path == "/api/inventory/clear":
+                    with self.server.lock:
+                        active = self.server.get_active()
+                        if active and active.operation == "inventory":
+                            raise RequestError("jobBusy")
+                        count = self.server.inventory.clear_measurements()
+                else:
+                    count = self.server.history.clear()
+                self.send_json(200, {"cleared": count})
+                return
             elif self.path == "/api/inventory/mark":
                 self.server.inventory.set_mark(payload.get("entity"), payload.get("mark"))
                 self.send_json(200, {"mark": payload["mark"]})

@@ -1331,17 +1331,19 @@ async function refreshHistory(offset = historyOffset) {
 }
 
 async function openHistory(id) {
+  const revision = historyClearRevision;
   const entity = enteredEntity;
   const all = showAllHistory;
   try {
     const entry = await jsonResponse(await fetch(`./api/history/${encodeURIComponent(id)}`));
-    if (entity !== enteredEntity || all !== showAllHistory) return;
+    if (revision !== historyClearRevision || entity !== enteredEntity || all !== showAllHistory) return;
     selectedHistory = entry;
     historyError = undefined;
     renderCurrentResult();
     renderHistory();
     $("history-detail-title").focus();
   } catch (error) {
+    if (revision !== historyClearRevision) return;
     historyError = error.message;
     renderHistory();
   }
@@ -1381,6 +1383,24 @@ $("toggle-history-filter").addEventListener("click", () => {
   clearTimeout(historyFilterTimer);
   resetHistoryFilter();
   refreshHistory();
+});
+
+let historyClearRevision = 0;
+$("clear-history").addEventListener("click", async (event) => {
+  if (!window.confirm(t("clearHistoryConfirm"))) return;
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await postJson("./api/history/clear", { confirmed: true });
+    historyClearRevision++;
+    resetHistoryFilter();
+    await refreshHistory(0);
+  } catch (error) {
+    historyError = error.message;
+    renderHistory();
+  } finally {
+    button.disabled = false;
+  }
 });
 
 $("refresh-history").addEventListener("click", () => refreshHistory());
@@ -2171,6 +2191,27 @@ async function drawDiskHistory(easy = false) {
     if (request === diskHistoryRequests[target]) note.textContent = t("repackSpaceUnavailable");
   }
 }
+
+$("clear-measurements").addEventListener("click", async (event) => {
+  if (!window.confirm(t("clearMeasurementsConfirm"))) return;
+  const button = event.currentTarget;
+  const status = $("clear-measurements-status");
+  button.disabled = true;
+  status.hidden = true;
+  try {
+    const { cleared } = await postJson("./api/inventory/clear", { confirmed: true });
+    inventorySummary = undefined;
+    inventoryError = undefined;
+    summaryDirty = true;
+    await Promise.all([refreshInventory(0), loadEasyCandidates(), loadSchedules()]);
+    status.textContent = t("clearMeasurementsDone", { count: cleared });
+  } catch (error) {
+    status.textContent = t(error.message);
+  } finally {
+    status.hidden = false;
+    button.disabled = false;
+  }
+});
 
 $("repack-disk-history").addEventListener("toggle", () => {
   if ($("repack-disk-history").open) drawDiskHistory();

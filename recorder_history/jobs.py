@@ -373,6 +373,10 @@ class History:
         with self.connect() as db:
             return db.execute("DELETE FROM history WHERE id = ? AND status != 'running'", (job_id,)).rowcount > 0
 
+    def clear(self):
+        with self.connect() as db:
+            return db.execute("DELETE FROM history WHERE status != 'running'").rowcount
+
     @staticmethod
     def decode(row):
         data = dict(row)
