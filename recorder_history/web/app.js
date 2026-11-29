@@ -1701,8 +1701,7 @@ function renderInventory() {
       if (linked.length === 1 && cleanupAllowed) actions.append(inventoryRunSchedule(linked[0]));
       actions.append(inventorySizePicker(row));
       return [entity, row.entries == null ? "—" : compactEntryLabel(row.entries),
-        row.logical_bytes == null ? "—" : compactValue(bytes(row.logical_bytes, compactSize), `${num.format(row.logical_bytes)} B`),
-        row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
+        compactInventorySize(row.logical_bytes), compactInventorySize(row.stored_bytes),
         row.measured == null ? t("inventoryPending") : localDate(row.measured), actions];
     }));
   } else if (inventory?.total && !inventoryError && !inventoryLoadError && !inventorySummary) {
@@ -2801,6 +2800,11 @@ function compactValue(short, exact) {
   accessible.className = "visually-hidden";
   wrapper.append(visible, accessible);
   return wrapper;
+}
+
+function compactInventorySize(size) {
+  if (size == null) return "—";
+  return compactValue(bytes(size, compactSize), `${num.format(size)} B`);
 }
 
 function compactEntryLabel(count) {
