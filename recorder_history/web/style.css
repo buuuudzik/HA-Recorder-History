@@ -439,3 +439,10 @@ dialog::backdrop { background: #06171999; }
 .live-sample-figure figcaption span::before { content: ""; width: 1.1rem; border-top: 2px solid currentColor; }
 .live-chart-original { color: var(--muted); }
 .live-chart-retained { color: var(--danger); }
+
+.schedule-edit-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem .8rem;
+  background: var(--accent-soft); color: var(--accent-ink); border-radius: .55rem;
+  padding: .45rem .65rem; margin-block: .5rem .65rem; overflow-wrap: anywhere;
+}
+.schedule-edit-banner button { display: inline-flex; align-items: center; gap: .35rem; margin: 0; }

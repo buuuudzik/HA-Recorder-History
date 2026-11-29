@@ -2147,6 +2147,17 @@ function renderSchedules() {
     skip: "scheduleOverlapSkipHint", coalesce: "scheduleOverlapCoalesceHint", queue: "scheduleOverlapQueueHint",
   }[$("schedule-overlap").value]);
   $("schedule-reset").hidden = !editingSchedule;
+  $("schedule-edit-banner").hidden = !editingSchedule;
+  const mode = duplicatingSchedule ? "scheduleCopyMode" : "scheduleEditMode";
+  const cancel = duplicatingSchedule ? "scheduleCancelCopy" : "scheduleCancelEdit";
+  if (editingSchedule) {
+    $("schedule-edit-title").textContent = t(mode, {
+      name: scheduleDisplayName(editingSchedule.name, editingSchedule.scope),
+    });
+  }
+  $("schedule-cancel-top").querySelector("span").textContent = t(cancel);
+  $("schedule-reset-label").textContent = t(cancel);
+  $("schedule-submit-label").textContent = t(editingSchedule && !duplicatingSchedule ? "scheduleSaveChanges" : "scheduleSave");
   renderScheduleList();
 }
 
@@ -2355,6 +2366,7 @@ $("schedule-repeat").addEventListener("change", renderSchedules);
 $("schedule-overlap").addEventListener("change", renderSchedules);
 $("schedule-search").addEventListener("input", renderScheduleList);
 $("schedule-reset").addEventListener("click", () => editSchedule());
+$("schedule-cancel-top").addEventListener("click", () => editSchedule());
 scheduleForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const operation = $("schedule-operation").value;

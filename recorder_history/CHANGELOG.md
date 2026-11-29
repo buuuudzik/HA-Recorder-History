@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.24
+
+- Make schedule editing explicit and add clearly labeled cancel controls.
+
 ## 0.9.23
 
 - Optimize one selected MariaDB table and use its size for the disk-space check.

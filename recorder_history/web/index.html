@@ -273,6 +273,10 @@
       <section aria-labelledby="schedules-heading">
         <h2 id="schedules-heading" data-i18n="schedulesTitle">Schedules</h2>
         <form id="schedule-form">
+          <div id="schedule-edit-banner" class="schedule-edit-banner" hidden>
+            <strong id="schedule-edit-title" role="status"></strong>
+            <button id="schedule-cancel-top" type="button" data-icon="close"><span data-i18n="cancel">Cancel</span></button>
+          </div>
           <p id="schedule-copy-notice" class="hint" hidden></p>
           <div class="schedule-layout">
             <fieldset class="schedule-group">
@@ -340,8 +344,8 @@
             </div>
           </figure>
           <div class="schedule-form-actions">
-            <button type="submit" data-icon="save"><span data-i18n="scheduleSave">Save schedule</span></button>
-            <button type="button" id="schedule-reset" data-icon="plus" hidden><span data-i18n="scheduleNew">New schedule</span></button>
+            <button type="submit" data-icon="save"><span id="schedule-submit-label" data-i18n="scheduleSave">Save schedule</span></button>
+            <button type="button" id="schedule-reset" data-icon="close" hidden><span id="schedule-reset-label" data-i18n="cancel">Cancel</span></button>
           </div>
         </form>
         <p id="schedule-status" role="status"></p>

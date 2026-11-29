@@ -2,6 +2,11 @@
 
 const messages = {
   "en": {
+    "scheduleEditMode": "Editing {name}",
+    "scheduleCopyMode": "Copying {name}",
+    "scheduleCancelEdit": "Cancel editing",
+    "scheduleCancelCopy": "Cancel copying",
+    "scheduleSaveChanges": "Save changes",
     "repackTarget": "Target",
     "repackWholeDatabase": "Whole Recorder database",
     "repackTableSize": "Estimated table size",
@@ -412,6 +417,11 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "scheduleEditMode": "Edycja: {name}",
+    "scheduleCopyMode": "Tworzenie kopii: {name}",
+    "scheduleCancelEdit": "Anuluj edycję",
+    "scheduleCancelCopy": "Anuluj kopiowanie",
+    "scheduleSaveChanges": "Zapisz zmiany",
     "repackTarget": "Zakres operacji",
     "repackWholeDatabase": "Cała baza Recorder",
     "repackTableSize": "Szacowany rozmiar tabeli",
@@ -822,6 +832,11 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "scheduleEditMode": "Zeitplan bearbeiten: {name}",
+    "scheduleCopyMode": "Zeitplan kopieren: {name}",
+    "scheduleCancelEdit": "Bearbeitung abbrechen",
+    "scheduleCancelCopy": "Kopieren abbrechen",
+    "scheduleSaveChanges": "Änderungen speichern",
     "repackTarget": "Ziel",
     "repackWholeDatabase": "Gesamte Recorder-Datenbank",
     "repackTableSize": "Geschätzte Tabellengröße",
@@ -1232,6 +1247,11 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "scheduleEditMode": "Modification : {name}",
+    "scheduleCopyMode": "Copie : {name}",
+    "scheduleCancelEdit": "Annuler la modification",
+    "scheduleCancelCopy": "Annuler la copie",
+    "scheduleSaveChanges": "Enregistrer les modifications",
     "repackTarget": "Cible",
     "repackWholeDatabase": "Toute la base Recorder",
     "repackTableSize": "Taille estimée de la table",
@@ -1642,6 +1662,11 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "scheduleEditMode": "Editando: {name}",
+    "scheduleCopyMode": "Copiando: {name}",
+    "scheduleCancelEdit": "Cancelar edición",
+    "scheduleCancelCopy": "Cancelar copia",
+    "scheduleSaveChanges": "Guardar cambios",
     "repackTarget": "Destino",
     "repackWholeDatabase": "Toda la base de Recorder",
     "repackTableSize": "Tamaño estimado de la tabla",
