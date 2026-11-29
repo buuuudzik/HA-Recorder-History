@@ -511,3 +511,13 @@ dialog::backdrop { background: #06171999; }
   box-shadow: inset 0 0 0 1px currentColor;
 }
 .choice-buttons-compact .icon-button { padding-inline: .35rem; }
+
+.inventory-run-palette:popover-open { flex-direction: column; }
+.inventory-run-palette .icon-button {
+  justify-content: start;
+  padding: .4rem .6rem;
+  font-size: .86rem;
+  line-height: 1.25;
+  text-align: start;
+}
+.inventory-run-palette { max-inline-size: min(22rem, calc(100vw - 16px)); }

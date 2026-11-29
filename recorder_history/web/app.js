@@ -1435,8 +1435,68 @@ function renderInventoryProgress() {
   } else bar.removeAttribute("value");
 }
 
-const sizePalette = $("inventory-size-palette");
-let sizePaletteAnchor;
+function inventoryPalette(id, vertical = false) {
+  const panel = $(id);
+  let anchor;
+
+  function close(restoreFocus = false) {
+    if (panel.matches(":popover-open")) panel.hidePopover();
+    if (restoreFocus) anchor?.focus({ preventScroll: true });
+  }
+
+  panel.addEventListener("toggle", () => {
+    if (!panel.matches(":popover-open")) {
+      anchor?.setAttribute("aria-expanded", "false");
+      anchor = undefined;
+    }
+  });
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close(true);
+      return;
+    }
+    const buttons = [...panel.children];
+    const index = buttons.indexOf(document.activeElement);
+    const previous = vertical ? "ArrowUp" : "ArrowLeft";
+    const following = vertical ? "ArrowDown" : "ArrowRight";
+    const next = { [previous]: (index + buttons.length - 1) % buttons.length,
+      [following]: (index + 1) % buttons.length, Home: 0, End: buttons.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    buttons[next].focus({ preventScroll: true });
+  });
+  for (const event of ["resize", "scroll"]) window.addEventListener(event, () => close(), true);
+
+  return {
+    close,
+    toggle(button, label, choices) {
+      if (panel.matches(":popover-open") && anchor === button) {
+        close(true);
+        return;
+      }
+      anchor?.setAttribute("aria-expanded", "false");
+      anchor = button;
+      panel.setAttribute("aria-label", t(label));
+      panel.replaceChildren(...choices);
+      if (!panel.matches(":popover-open")) panel.showPopover();
+      const rect = button.getBoundingClientRect();
+      const width = panel.offsetWidth, height = panel.offsetHeight;
+      const below = rect.bottom + 6;
+      panel.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, rect.right - width))}px`;
+      panel.style.top = `${below + height <= innerHeight - 8 ? below : Math.max(8, rect.top - height - 6)}px`;
+      button.setAttribute("aria-expanded", "true");
+      (panel.querySelector('[aria-pressed="true"]') ?? panel.firstElementChild).focus({ preventScroll: true });
+    },
+    bind(button) {
+      button.setAttribute("aria-controls", panel.id);
+      button.setAttribute("aria-expanded", "false");
+    },
+  };
+}
+
+const sizePalette = inventoryPalette("inventory-size-palette");
+const runPalette = inventoryPalette("inventory-run-palette", true);
 
 function inventorySizeLabel(mark) {
   return mark === "none" ? "inventorySizeUnknown" : `${mark}SizeBadge`;
@@ -1444,69 +1504,78 @@ function inventorySizeLabel(mark) {
 
 function inventorySizePicker(row) {
   const button = iconButton(inventorySizes[row.mark], "inventorySizeLabel", (anchor) => {
-    if (sizePalette.matches(":popover-open") && sizePaletteAnchor === anchor) {
-      sizePalette.hidePopover();
-      return;
-    }
-    sizePaletteAnchor?.setAttribute("aria-expanded", "false");
-    sizePaletteAnchor = anchor;
-    labelIcon(sizePalette, t("inventorySizeLabel"));
-    sizePalette.replaceChildren(...Object.entries(inventorySizes).map(([mark, icon]) => {
+    sizePalette.toggle(anchor, "inventorySizeLabel", Object.entries(inventorySizes).map(([mark, icon]) => {
       const choice = iconButton(icon, inventorySizeLabel(mark), () => {
-        sizePalette.hidePopover();
-        anchor.focus();
+        sizePalette.close(true);
         if (mark !== row.mark) setSizeMark(row.entity, mark, anchor);
       });
       choice.dataset.sizeMark = mark;
       choice.setAttribute("aria-pressed", String(row.mark === mark));
       return choice;
     }));
-    if (!sizePalette.matches(":popover-open")) sizePalette.showPopover();
-    const rect = anchor.getBoundingClientRect();
-    const width = sizePalette.offsetWidth, height = sizePalette.offsetHeight;
-    const below = rect.bottom + 6;
-    sizePalette.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, rect.right - width))}px`;
-    sizePalette.style.top = `${below + height <= innerHeight - 8 ? below : Math.max(8, rect.top - height - 6)}px`;
-    anchor.setAttribute("aria-expanded", "true");
-    sizePalette.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
   });
   button.classList.add("inventory-size-picker");
   button.dataset.sizeMark = row.mark;
   labelIcon(button, `${t("inventorySizeLabel")} · ${t(inventorySizeLabel(row.mark))}`);
-  button.setAttribute("aria-controls", sizePalette.id);
-  button.setAttribute("aria-expanded", "false");
+  sizePalette.bind(button);
   button.disabled = updatingMarkedEntities.has(row.entity);
   return button;
 }
 
-sizePalette.addEventListener("toggle", ({ newState }) => {
-  if (newState === "closed") {
-    sizePaletteAnchor?.setAttribute("aria-expanded", "false");
-    sizePaletteAnchor = undefined;
-  }
-});
-sizePalette.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    event.preventDefault();
-    sizePalette.hidePopover();
-    sizePaletteAnchor?.focus({ preventScroll: true });
-    return;
-  }
-  const buttons = [...sizePalette.children];
-  const index = buttons.indexOf(document.activeElement);
-  const next = { ArrowLeft: (index + buttons.length - 1) % buttons.length,
-    ArrowRight: (index + 1) % buttons.length, Home: 0, End: buttons.length - 1 }[event.key];
-  if (next === undefined) return;
-  event.preventDefault();
-  buttons[next].focus({ preventScroll: true });
-});
-
-function closeSizePalette() {
-  if (sizePalette.matches(":popover-open")) sizePalette.hidePopover();
+function scheduleUsesAllHistory(scope) {
+  return scope.operation === "simplify" && (scope.all_history || scope.keep_days === 0);
 }
 
-window.addEventListener("resize", closeSizePalette);
-window.addEventListener("scroll", closeSizePalette, true);
+function scheduleRunModes(schedule) {
+  const scope = schedule.scope;
+  const simplify = scope.operation === "simplify";
+  const allHistory = scheduleUsesAllHistory(scope);
+  const states = savedStates(scope, true);
+  const extra = states.length ? ` ${t("scheduleAllStates", { states: states.join(", ") })}` : "";
+  const values = { entity: scope.entities };
+  const entireHistory = { key: "scheduleRunAll", icon: "chart", confirm: t("scheduleAllConfirm", values) + extra };
+  const configured = { key: "scheduleRun", icon: "play", confirm: !simplify && scope.keep_days === 0
+    ? t("schedulePurgeAllConfirm", values) : t("directConfirm") };
+  const modes = [{ ...(allHistory ? entireHistory : configured), action: "run" }];
+  if (simplify) {
+    modes.push({ key: "scheduleRunCurrent", icon: "calendar", action: "run_current",
+      confirm: t("scheduleRunCurrentConfirm", values) });
+    if (!allHistory) modes.push({ ...entireHistory, action: "run_all" });
+  }
+  return modes;
+}
+
+function runScheduleMode(schedule, mode) {
+  if (!scheduleBusy && window.confirm(mode.confirm)) return scheduleAction({ action: mode.action, id: schedule.id });
+}
+
+function inventoryRunSchedule(schedule) {
+  const modes = scheduleRunModes(schedule);
+  const run = async (mode) => {
+    const request = runScheduleMode(schedule, mode);
+    if (!request) return;
+    await request;
+    const feedback = $("inventory-schedule-feedback");
+    feedback.hidden = !scheduleStatus;
+    if (scheduleStatus) feedback.textContent = t(scheduleStatus.key, scheduleStatus.values);
+  };
+  const button = iconButton("play", "scheduleRun", (anchor) => {
+    if (modes.length === 1) return run(modes[0]);
+    runPalette.toggle(anchor, "scheduleRun", modes.map((mode) => {
+      const label = mode.key === "scheduleRun" ? "scheduleRunConfigured" : mode.key;
+      const choice = iconButton(mode.icon, label, () => {
+        runPalette.close(true);
+        run(mode);
+      });
+      choice.append(textElement("span", t(label)));
+      return choice;
+    }));
+  });
+  button.dataset.inventoryRun = "";
+  button.disabled = scheduleBusy;
+  if (modes.length > 1) runPalette.bind(button);
+  return button;
+}
 
 let extremaAnchor;
 let extremaRequest = 0;
@@ -1572,7 +1641,8 @@ window.addEventListener("resize", closeExtrema);
 window.addEventListener("scroll", closeExtrema, true);
 
 function renderInventory() {
-  closeSizePalette();
+  sizePalette.close();
+  runPalette.close();
   renderInventorySizeFilters();
   closeExtrema();
   $("inventory-status").textContent = inventoryError ? t(inventoryError.key, inventoryError.values)
@@ -1609,18 +1679,7 @@ function renderInventory() {
         () => openInventorySchedule(row.entity, linked));
       if (linked.length) calendar.classList.add("inventory-has-schedule");
       actions.append(calendar, scan);
-      if (linked.length === 1 && cleanupAllowed) {
-        const schedule = linked[0];
-        actions.append(iconButton("play", "scheduleRun", async () => {
-          const message = schedule.scope.operation === "purge" && schedule.scope.keep_days === 0
-            ? t("schedulePurgeAllConfirm", { entity: row.entity }) : t("directConfirm");
-          if (!window.confirm(message)) return;
-          await scheduleAction({ action: "run", id: schedule.id });
-          const feedback = $("inventory-schedule-feedback");
-          feedback.hidden = !scheduleStatus;
-          if (scheduleStatus) feedback.textContent = t(scheduleStatus.key, scheduleStatus.values);
-        }));
-      }
+      if (linked.length === 1 && cleanupAllowed) actions.append(inventoryRunSchedule(linked[0]));
       actions.append(inventorySizePicker(row));
       return [entity, row.entries == null ? "—" : num.format(row.entries),
         row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
@@ -2428,32 +2487,9 @@ function renderScheduleList() {
       add("scheduleEdit", () => editSchedule(item), !cleanupAllowed);
       add("scheduleDuplicate", () => editSchedule(item, true), !cleanupAllowed);
       const simplify = item.scope.operation === "simplify";
-      const allHistory = simplify && (item.scope.all_history || item.scope.keep_days === 0);
-      const runAll = (action) => {
-        const states = savedStates(item.scope, true);
-        const extra = states.length ? ` ${t("scheduleAllStates", { states: states.join(", ") })}` : "";
-        if (window.confirm(t("scheduleAllConfirm", { entity: item.scope.entities }) + extra)) {
-          scheduleAction({ action, id: item.id });
-        }
-      };
-      add(allHistory ? "scheduleRunAll" : "scheduleRun", () => {
-        if (allHistory) runAll("run");
-        else {
-          const message = !simplify && item.scope.keep_days === 0
-            ? t("schedulePurgeAllConfirm", { entity: item.scope.entities }) : t("directConfirm");
-          if (window.confirm(message)) scheduleAction({ action: "run", id: item.id });
-        }
-      }, !cleanupAllowed);
+      for (const mode of scheduleRunModes(item)) add(mode.key, () => runScheduleMode(item, mode), !cleanupAllowed);
       add("scheduleTest", () => scheduleAction({ action: "test", id: item.id }));
-      if (simplify) {
-        add("scheduleRunCurrent", () => {
-          if (window.confirm(t("scheduleRunCurrentConfirm", { entity: item.scope.entities }))) {
-            scheduleAction({ action: "run_current", id: item.id });
-          }
-        }, !cleanupAllowed);
-        add("scheduleTestCurrent", () => scheduleAction({ action: "test_current", id: item.id }));
-      }
-      if (simplify && !allHistory) add("scheduleRunAll", () => runAll("run_all"), !cleanupAllowed);
+      if (simplify) add("scheduleTestCurrent", () => scheduleAction({ action: "test_current", id: item.id }));
       add(item.enabled ? "schedulePause" : "scheduleResume", () =>
         scheduleAction({ action: item.enabled ? "pause" : "resume", id: item.id }), !item.enabled && !cleanupAllowed);
       if (active?.schedule_id === item.id && active.cancellable) {
@@ -2478,7 +2514,7 @@ function renderScheduleList() {
       recurrence.append(textElement("div", ruleLabel(item.rule)));
       if (item.current_rule) recurrence.append(textElement("small",
         `${t("scheduleCurrentMode")} · ${ruleLabel(item.current_rule)}`));
-      const scope = allHistory ? t("scheduleAllDedupe") : t("historyKeepDays", { days: item.scope.keep_days });
+      const scope = scheduleUsesAllHistory(item.scope) ? t("scheduleAllDedupe") : t("historyKeepDays", { days: item.scope.keep_days });
       const name = document.createElement("div");
       name.className = "schedule-row-name";
       name.append(textElement("span", scheduleDisplayName(item.name, item.scope)));
@@ -2537,7 +2573,7 @@ function editSchedule(item, duplicate = false) {
         if (item.current_rule[field] != null) $(`schedule-current-${field}`).value = item.current_rule[field];
       }
     }
-    $("schedule-all-history").checked = scope.operation === "simplify" && (scope.all_history || scope.keep_days === 0);
+    $("schedule-all-history").checked = scheduleUsesAllHistory(scope);
     for (const [name, value] of Object.entries({ name: duplicate ? "" : item.name, entity: scope.entities, operation: scope.operation,
       days: scope.keep_days, delta: scope.delta ?? "0", "previous-delta": scope.previous_delta ?? "", state: savedStates(scope, true).join("\n"),
       "protected-values": scope.protected_values ?? "0", repeat: rule.repeat,
@@ -2567,6 +2603,8 @@ async function loadSchedules() {
 
 async function scheduleAction(payload) {
   scheduleBusy = true;
+  const runButtons = () => $("inventory-table").querySelectorAll("[data-inventory-run]");
+  for (const button of runButtons()) button.disabled = true;
   scheduleStatus = undefined;
   renderSchedules();
   try {
@@ -2603,6 +2641,7 @@ async function scheduleAction(payload) {
     scheduleStatus = { key: error.message, values: { detail: error.cause } };
   } finally {
     scheduleBusy = false;
+    for (const button of runButtons()) button.disabled = false;
     renderSchedules();
   }
 }

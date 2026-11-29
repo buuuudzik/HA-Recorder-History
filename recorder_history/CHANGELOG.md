@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.10.3
+
+- Choose a schedule run mode directly from the entity inventory.
+
 ## 0.10.2
 
 - Add an icon palette for size marks and label the inventory size filters.
