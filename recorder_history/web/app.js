@@ -220,6 +220,15 @@ function dateValue(id) {
   return value ? new Date(value).getTime() / 1000 : null;
 }
 
+function enteredStates(field) {
+  return $(field).value.split("\n").filter((value) => value.length);
+}
+
+function savedStates(scope, extra = false) {
+  const legacy = extra ? scope.extra_state : scope.state;
+  return (extra ? scope.extra_states : scope.states) ?? (legacy ? [legacy] : []);
+}
+
 function readForm() {
   const operation = $("operation").value;
   if (operation === "purge") {
@@ -231,8 +240,8 @@ function readForm() {
     start: dateValue("start"),
     end: dateValue("end"),
     delta: $("delta").value.trim().replace(",", "."),
-    state: $("state").value,
-    extra_state: $("extra-state").value,
+    states: enteredStates("state"),
+    extra_states: enteredStates("extra-state"),
     protected_values: $("protected-values").value,
     sample_size: $("sample-size").valueAsNumber,
   };
@@ -687,7 +696,18 @@ function sampleExtras(result, sample, showSuggestions) {
     states: unusual.map(([state, count]) => `${state} (${num.format(count)})`).join(", "),
   }) : "";
   if (showSuggestions && result.unusual_states) {
-    $("unusual-state-options").replaceChildren(...unusual.map(([state]) => new Option(state, state)));
+    const suggestions = $("unusual-state-options");
+    suggestions.hidden = !unusual.length;
+    suggestions.replaceChildren(...unusual.map(([state]) => {
+      const button = textElement("button", `+ ${state}`);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        const field = $("extra-state");
+        field.value = [...new Set([...enteredStates("extra-state"), state])].join("\n");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      return button;
+    }));
   }
   chartRows = chartPoints(sample);
   const toggle = $("sample-chart-toggle");
@@ -1197,7 +1217,10 @@ function renderHistoryDetail() {
     scopeItems.push(t("historyDelta", { delta: scope.delta ?? "—" }));
     if (scope.protected_values) scopeItems.push(`${t("protectedValues")} · ${scope.protected_values}`);
   }
-  if (entry.operation === "remove") scopeItems.push(t("historyState", { state: scope.state ?? "—" }));
+  const removedStates = savedStates(scope, entry.operation === "simplify");
+  if (["simplify", "remove"].includes(entry.operation) && removedStates.length) {
+    scopeItems.push(t("historyStates", { states: removedStates.join(", ") }));
+  }
   if (entry.operation === "purge") {
     scopeItems.splice(1, 1, t(scope.keep_days === 0 ? "purgeAll" : "historyKeepDays", { days: scope.keep_days ?? "—" }));
   }
@@ -1924,7 +1947,7 @@ function renderScheduleExample() {
   const all = simplify && $("schedule-all-history").checked;
   const rawDelta = $("schedule-delta").value.trim().replace(",", ".");
   const delta = Number(rawDelta);
-  const state = simplify && $("schedule-state").value;
+  const states = simplify ? enteredStates("schedule-state") : [];
   const protectedValues = $("schedule-protected-values").value.split(/[,;\n]/).map((value) => value.trim()).filter(Boolean);
   const chart = $("schedule-example-chart");
   const description = $("schedule-example-description");
@@ -1939,7 +1962,7 @@ function renderScheduleExample() {
   }
   const { type, unit, values } = scheduleExampleSeries($("schedule-entity").value);
   const ages = [60, 55, 45, 40, 31, 14, 7, 1];
-  const sample = ages.map((age, index) => [age, index === 3 && state ? state : values[index]]);
+  const sample = ages.map((age, index) => [age, (index === 3 ? states[0] : index === 4 ? states[1] : undefined) ?? values[index]]);
   const numeric = values.filter((value) => typeof value === "number");
   const min = Math.min(...numeric);
   const max = Math.max(...numeric);
@@ -1955,7 +1978,7 @@ function renderScheduleExample() {
     const previous = eligible[index - 1] ? sample[index - 1][1] : undefined;
     const remove = eligible[index] && (!simplify || (!protectedRow && (protectedValue
       ? index !== lastInScope && String(previous) === String(value)
-      : (state && String(value) === state) ||
+      : states.includes(String(value)) ||
       (index !== lastInScope && anchor !== undefined && (
         value === anchor || (typeof value === "number" && typeof anchor === "number"
           && Math.abs(value * 10 - anchor * 10) <= delta * 10)
@@ -2113,7 +2136,8 @@ function renderScheduleList() {
       const simplify = item.scope.operation === "simplify";
       const allHistory = simplify && (item.scope.all_history || item.scope.keep_days === 0);
       const runAll = (action) => {
-        const extra = item.scope.extra_state ? ` ${t("scheduleAllState", { state: item.scope.extra_state })}` : "";
+        const states = savedStates(item.scope, true);
+        const extra = states.length ? ` ${t("scheduleAllStates", { states: states.join(", ") })}` : "";
         if (window.confirm(t("scheduleAllConfirm", { entity: item.scope.entities }) + extra)) {
           scheduleAction({ action, id: item.id });
         }
@@ -2201,7 +2225,7 @@ function editSchedule(item, duplicate = false) {
     $("schedule-overlap").value = item.overlap;
     $("schedule-all-history").checked = scope.operation === "simplify" && (scope.all_history || scope.keep_days === 0);
     for (const [name, value] of Object.entries({ name: duplicate ? "" : item.name, entity: scope.entities, operation: scope.operation,
-      days: scope.keep_days, delta: scope.delta ?? "0", state: scope.extra_state ?? "",
+      days: scope.keep_days, delta: scope.delta ?? "0", state: savedStates(scope, true).join("\n"),
       "protected-values": scope.protected_values ?? "0", repeat: rule.repeat,
       date: rule.date ?? "", weekday: rule.weekday ?? "0", monthday: rule.monthday ?? 1, time: rule.time })) {
       $(`schedule-${name}`).value = value;
@@ -2303,7 +2327,7 @@ scheduleForm.addEventListener("submit", (event) => {
     name: $("schedule-name").value, overlap: $("schedule-overlap").value,
     scope: { entities: entity, operation, all_history: allHistory,
       keep_days: allHistory && (!Number.isInteger(days) || days < 0 || days > 365000) ? 30 : days, delta: $("schedule-delta").value.trim().replace(",", "."),
-      extra_state: $("schedule-state").value, protected_values: $("schedule-protected-values").value },
+      extra_states: enteredStates("schedule-state"), protected_values: $("schedule-protected-values").value },
     rule: { timezone: editingSchedule?.rule.timezone ?? timezone, repeat: $("schedule-repeat").value,
       date: $("schedule-date").value, weekday: Number($("schedule-weekday").value),
       monthday: $("schedule-monthday").valueAsNumber, time: $("schedule-time").value },

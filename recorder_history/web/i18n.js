@@ -2,6 +2,12 @@
 
 const messages = {
   "en": {
+    "extraStates": "Also delete these states (optional)",
+    "exactStates": "States to delete",
+    "stateListHint": "Enter one exact state per line. Case and spaces matter.",
+    "invalidStateList": "Enter up to 50 states, each 1–255 characters. State removal requires at least one.",
+    "historyStates": "States ({states})",
+    "scheduleAllStates": "These configured states will also be removed: {states}.",
     "protectedValues": "Protected values",
     "protectedValuesHint": "Separate values with commas. Use a decimal point. Only adjacent repeats with the same attributes can be removed. Clear the field to disable protection.",
     "invalidProtectedValues": "Enter up to 50 protected values, each no longer than 255 characters.",
@@ -390,6 +396,12 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "extraStates": "Usuń dodatkowo te stany (opcjonalnie)",
+    "exactStates": "Stany do usunięcia",
+    "stateListHint": "Wpisz jeden dokładny stan w każdym wierszu. Wielkość liter i spacje mają znaczenie.",
+    "invalidStateList": "Podaj maksymalnie 50 stanów po 1–255 znaków. Usuwanie stanów wymaga co najmniej jednego.",
+    "historyStates": "Stany ({states})",
+    "scheduleAllStates": "Usunięte zostaną też skonfigurowane stany: {states}.",
     "protectedValues": "Wartości chronione",
     "protectedValuesHint": "Oddziel wartości przecinkami, a ułamki zapisuj z kropką. Usuwane mogą być tylko sąsiednie powtórzenia o tych samych atrybutach. Puste pole wyłącza ochronę.",
     "invalidProtectedValues": "Podaj maksymalnie 50 wartości chronionych, każdą do 255 znaków.",
@@ -778,6 +790,12 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "extraStates": "Diese Zustände zusätzlich löschen (optional)",
+    "exactStates": "Zu löschende Zustände",
+    "stateListHint": "Gib pro Zeile einen exakten Zustand ein. Großschreibung und Leerzeichen sind relevant.",
+    "invalidStateList": "Gib bis zu 50 Zustände mit je 1–255 Zeichen ein. Zum Löschen ist mindestens einer nötig.",
+    "historyStates": "Zustände ({states})",
+    "scheduleAllStates": "Diese Zustände werden ebenfalls gelöscht: {states}.",
     "protectedValues": "Geschützte Werte",
     "protectedValuesHint": "Trenne Werte mit Kommas und nutze einen Dezimalpunkt. Nur benachbarte Wiederholungen mit gleichen Attributen sind löschbar. Ein leeres Feld deaktiviert den Schutz.",
     "invalidProtectedValues": "Gib bis zu 50 geschützte Werte mit jeweils höchstens 255 Zeichen ein.",
@@ -1166,6 +1184,12 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "extraStates": "Supprimer aussi ces états (facultatif)",
+    "exactStates": "États à supprimer",
+    "stateListHint": "Saisissez un état exact par ligne. Respectez les majuscules et les espaces.",
+    "invalidStateList": "Saisissez jusqu’à 50 états de 1 à 255 caractères. La suppression exige au moins un état.",
+    "historyStates": "États ({states})",
+    "scheduleAllStates": "Ces états seront également supprimés : {states}.",
     "protectedValues": "Valeurs protégées",
     "protectedValuesHint": "Séparez les valeurs par des virgules et utilisez un point décimal. Seules les répétitions consécutives aux mêmes attributs sont supprimables. Videz le champ pour désactiver la protection.",
     "invalidProtectedValues": "Saisissez jusqu’à 50 valeurs protégées de 255 caractères maximum chacune.",
@@ -1554,6 +1578,12 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "extraStates": "Eliminar también estos estados (opcional)",
+    "exactStates": "Estados que se eliminarán",
+    "stateListHint": "Introduce un estado exacto por línea. Las mayúsculas y los espacios cuentan.",
+    "invalidStateList": "Introduce hasta 50 estados de 1 a 255 caracteres. Se necesita al menos uno para eliminar estados.",
+    "historyStates": "Estados ({states})",
+    "scheduleAllStates": "También se eliminarán estos estados: {states}.",
     "protectedValues": "Valores protegidos",
     "protectedValuesHint": "Separa los valores con comas y usa un punto decimal. Solo se pueden eliminar repeticiones consecutivas con los mismos atributos. Deja el campo vacío para desactivar la protección.",
     "invalidProtectedValues": "Introduce hasta 50 valores protegidos, con un máximo de 255 caracteres cada uno.",

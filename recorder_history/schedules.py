@@ -7,7 +7,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from database import RequestError
-from recorder import cleanup_options, parse_scope
+from recorder import cleanup_options, parse_scope, states_to_remove
 
 
 def next_run(rule, after):
@@ -102,7 +102,7 @@ class Schedules:
         if operation == "simplify":
             if not all_history and scope["keep_days"] == 0:
                 raise RequestError("invalidKeepDays")
-            options.update(delta=scope.get("delta"), extra_state=scope.get("extra_state", ""),
+            options.update(delta=scope.get("delta"), extra_states=sorted(states_to_remove(scope, operation)),
                            all_history=all_history, protected_values=scope.get("protected_values", "0"))
             cleanup_options(operation, options)
         repeat = rule.get("repeat")

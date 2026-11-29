@@ -245,6 +245,12 @@ class History:
     def start(self, job, payload, queue_id=None):
         scope = {key: payload[key] for key in ("entities", "delta", "state", "extra_state", "protected_values", "schedule_name")
                  if isinstance(payload.get(key), str)}
+        for key in ("states", "extra_states"):
+            values = payload.get(key)
+            if isinstance(values, list) and len(values) <= 50 and all(
+                isinstance(value, str) and 1 <= len(value) <= 255 for value in values
+            ):
+                scope[key] = values
         if job.schedule_id and payload.get("all_history") is True:
             scope["all_history"] = True
         if job.operation == "inventory" and isinstance(payload.get("mode"), str):

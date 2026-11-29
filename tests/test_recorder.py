@@ -106,6 +106,14 @@ class RecorderTest(unittest.TestCase):
         preview = query("simplify", **simplify)
         self.assertEqual(query("simplify", token=preview["token"], **simplify), {"deleted": 1})
 
+        multi = {"entities": "sensor.test", "states": ["unavailable", "Unavailable"]}
+        preview = query("remove", **multi)
+        self.assertEqual([row["ts"] for row in preview["sample"] if row["candidate"]], [5, 7])
+        with self.assertRaisesRegex(RequestError, "cleanupPreviewExpired"):
+            query("remove", **{**multi, "states": ["unavailable"]}, token=preview["token"])
+        preview = query("simplify", **simplify, extra_states=["unavailable", "Unavailable"])
+        self.assertEqual([row["ts"] for row in preview["sample"] if row["reason"] == "state"], [5, 7])
+
         remove = {"entities": "sensor.test", "state": "unavailable"}
         preview = query("remove", **remove)
         self.assertEqual([row["ts"] for row in preview["sample"] if row["candidate"]], [5])

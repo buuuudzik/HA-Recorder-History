@@ -289,27 +289,35 @@ def protected_states(data):
     return numeric, text
 
 
+def states_to_remove(data, operation):
+    key, legacy = ("extra_states", "extra_state") if operation == "simplify" else ("states", "state")
+    values = data.get(key)
+    if key not in data:
+        value = data.get(legacy, "")
+        values = [] if value == "" else [value]
+    if (not isinstance(values, list) or len(values) > 50
+            or any(not isinstance(value, str) or not 1 <= len(value) <= 255 for value in values)
+            or (operation == "remove" and not values)):
+        raise RequestError("invalidStateList")
+    return set(values)
+
+
 def cleanup_options(operation, data):
     sample_size = data.get("sample_size", PREVIEW_LIMIT)
     if type(sample_size) is not int or not 1 <= sample_size <= 1000:
         raise RequestError("invalidSampleSize")
-    extra_state = data.get("extra_state", "")
-    if not isinstance(extra_state, str) or len(extra_state) > 255:
-        raise RequestError("invalidState")
+    targets = states_to_remove(data, operation)
     if operation == "simplify":
         raw = data.get("delta")
         delta = number(raw) if isinstance(raw, str) else None
         if delta is None or delta < 0:
             raise RequestError("invalidDelta")
-        return delta, extra_state or None, sample_size, protected_states(data)
-    target = data.get("state")
-    if not isinstance(target, str) or not 1 <= len(target) <= 255:
-        raise RequestError("invalidState")
-    return None, target, sample_size, (set(), set())
+        return delta, targets, sample_size, protected_states(data)
+    return None, targets, sample_size, (set(), set())
 
 
 def scan(db, operation, data, conditions, params, entities, backend, candidates, control):
-    delta, target, sample_size, (protected_numbers, protected_text) = cleanup_options(operation, data)
+    delta, targets, sample_size, (protected_numbers, protected_text) = cleanup_options(operation, data)
 
     @lru_cache(maxsize=1024)
     def protected_state(value):
@@ -355,7 +363,7 @@ def scan(db, operation, data, conditions, params, entities, backend, candidates,
                 following = next(rows, None)
                 total += 1
                 candidate = False
-                state_match = target is not None and row["state"] == target
+                state_match = row["state"] in targets
                 if operation == "simplify" and row["state"] is not None:
                     state = row["state"]
                     if state in unusual:
@@ -564,8 +572,8 @@ def run(backend, data, secret, cleanup_enabled, control=None, previews=None):
                 return report(db, conditions, params, entities, backend.byte_cast)
     if operation not in ("simplify", "remove"):
         raise RequestError("invalidOperation")
-    scope = (backend.identity(), operation, entities, conditions, params, data.get("delta"), data.get("state"),
-             data.get("extra_state"), data.get("protected_values", "0"))
+    scope = (backend.identity(), operation, entities, conditions, params, data.get("delta"),
+             tuple(sorted(states_to_remove(data, operation))), data.get("protected_values", "0"))
     if apply:
         if previews is None:
             raise RequestError("cleanupPreviewExpired")

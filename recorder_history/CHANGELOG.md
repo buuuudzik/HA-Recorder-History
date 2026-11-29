@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.21
+
+- Allow multiple exact states in state cleanup and as additional targets during deduplication.
+
 ## 0.9.20
 
 - Protect configured values during deduplication, allowing only adjacent identical repeats to be removed. Zero is protected by default.

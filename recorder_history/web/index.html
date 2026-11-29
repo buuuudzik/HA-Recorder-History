@@ -76,18 +76,19 @@
               <div id="delta-settings" hidden>
                 <label for="delta" data-i18n="delta">Maximum deviation (delta)</label>
                 <input id="delta" type="text" inputmode="decimal" value="0">
-                <label for="extra-state" data-i18n="extraState">Also delete this state</label>
-                <input id="extra-state" maxlength="255" list="unusual-state-options" placeholder="unavailable">
-                <datalist id="unusual-state-options"></datalist>
+                <label for="extra-state" data-i18n="extraStates">Also delete these states</label>
+                <textarea id="extra-state" rows="2" placeholder="unavailable&#10;unknown"></textarea>
+                <p class="hint" data-i18n="stateListHint"></p>
+                <div id="unusual-state-options" class="actions" hidden></div>
                 <label for="protected-values" data-i18n="protectedValues">Protected values</label>
                 <input id="protected-values" value="0" maxlength="2000" placeholder="0, 100">
                 <p class="hint" data-i18n="protectedValuesHint"></p>
                 <p class="hint" data-i18n="deltaHint">Enter the delta in the entity’s units. The analysis preserves attribute changes and compares each value with the last retained entry. Zero matches only equal values.</p>
               </div>
               <div id="state-settings" hidden>
-                <label for="state" data-i18n="exactState">Exact state value</label>
-                <input id="state" maxlength="255" value="unavailable">
-                <p class="hint" data-i18n="caseHint">Case and spaces matter.</p>
+                <label for="state" data-i18n="exactStates">Exact states</label>
+                <textarea id="state" rows="2">unavailable</textarea>
+                <p class="hint" data-i18n="stateListHint">Enter one exact state per line.</p>
               </div>
               <div id="purge-settings" hidden>
                 <label for="keep-days" data-i18n="keepDays">Days to retain</label>
@@ -302,7 +303,7 @@
                   <input id="schedule-protected-values" value="0" maxlength="2000" placeholder="0, 100">
                   <small class="hint" data-i18n="protectedValuesHint"></small>
                 </label>
-                <label id="schedule-state-field" class="schedule-wide"><span data-i18n="extraState">Also delete this state</span><input id="schedule-state" maxlength="255" placeholder="unavailable"></label>
+                <label id="schedule-state-field" class="schedule-wide"><span data-i18n="extraStates">Also delete these states</span><textarea id="schedule-state" rows="2" placeholder="unavailable&#10;unknown"></textarea><small class="hint" data-i18n="stateListHint"></small></label>
               </div>
             </fieldset>
             <fieldset class="schedule-group">
