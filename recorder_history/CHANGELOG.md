@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.13
+
+- Give the Guide tab a natural name in each supported language.
+
 ## 0.10.12
 
 - Make schedule retention choices explicit and confirm changes to whole-history deduplication.

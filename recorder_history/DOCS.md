@@ -86,9 +86,9 @@ The icons above the table toggle each size category independently. Small entitie
 
 **Pause all schedules** holds automatic and queued runs until you select **Resume all schedules**. The pause survives restarts and keeps each schedule’s settings. Active jobs can finish, and manual cleanup requests wait in the queue. Previews remain available.
 
-## Easy Mode
+## Guide
 
-Easy Mode shows measurement coverage for known entities. Measuring missing entities also checks the Recorder catalog for new ones. Create, edit or manually run a schedule next to the largest entities. Operation history is available in its own tab and via a shortcut in Easy Mode.
+Guide shows measurement coverage for known entities. Measuring missing entities also checks the Recorder catalog for new ones. Create, edit or manually run a schedule next to the largest entities. Operation history is available in its own tab and via a shortcut in Guide.
 
 The chart uses recorded history of the `repack_data_free_sensor` sensor. The reclaim estimate uses free pages in SQLite or metadata for MariaDB tables with individual InnoDB files. In MariaDB, reading that metadata requires the `PROCESS` privilege.
 

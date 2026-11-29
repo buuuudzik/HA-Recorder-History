@@ -88,9 +88,9 @@ Ikony nad tabelą niezależnie włączają widoczność każdej kategorii. Domy�
 
 **Wstrzymaj wszystkie harmonogramy** zatrzymuje uruchomienia automatyczne i zadania z kolejki do czasu wznowienia. Pauza jest zapisywana po restarcie i zachowuje ustawienia harmonogramów. Trwające zadania mogą się zakończyć, a ręczne zgłoszenia czekają w kolejce. Podglądy pozostają dostępne.
 
-## Easy Mode
+## Kreator
 
-Easy Mode pokazuje pokrycie analizy dla znanych encji. Pomiar brakujących encji ponownie sprawdza katalog Recorder. Przy największych encjach można utworzyć lub edytować harmonogram i uruchomić wybrany tryb. Historia operacji jest dostępna w osobnej zakładce i przez skrót w Easy Mode.
+Kreator pokazuje pokrycie analizy dla znanych encji. Pomiar brakujących encji ponownie sprawdza katalog Recorder. Przy największych encjach można utworzyć lub edytować harmonogram i uruchomić wybrany tryb. Historia operacji jest dostępna w osobnej zakładce i przez skrót w Kreatorze.
 
 Wykres korzysta z zapisanej historii czujnika `repack_data_free_sensor`. Szacunek miejsca do odzyskania korzysta z wolnych stron SQLite lub z metadanych tabel MariaDB z osobnymi plikami InnoDB. W MariaDB odczyt tych metadanych wymaga uprawnienia `PROCESS`.
 

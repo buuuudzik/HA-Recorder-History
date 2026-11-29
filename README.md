@@ -21,9 +21,9 @@ See which entities use the most space, preview deduplication at a threshold you 
 
 The screenshots below use example data.
 
-1. **Measure history.** In **Easy Mode**, select **Analyze all entities**. On later visits, use **Find and measure missing entities** to extend the inventory, or **Refresh all** if measurements are old.
+1. **Measure history.** In **Guide**, select **Analyze all entities**. On later visits, use **Find and measure missing entities** to extend the inventory, or **Refresh all** if measurements are old.
 
-   ![Easy Mode showing measurement coverage, the largest entities, and today's free disk space](docs/media/easy-mode.png)
+   ![Guide showing measurement coverage, the largest entities, and today's free disk space](docs/media/easy-mode.png)
 
 2. **Choose an entity to clean up.** In **Entity inventory**, sort by **Logical size** or **Entries**. Use the calendar with a plus to create a schedule or the checked calendar to edit one. The play button offers the available run modes.
 
@@ -33,7 +33,7 @@ The screenshots below use example data.
 
    ![Schedule editor comparing original and retained sample readings for two yearly deltas](docs/media/schedule-preview.png)
 
-4. **Reclaim disk space after cleanup.** In **Easy Mode**, select **Recalculate estimate**. If there is space to reclaim, open **Maintenance**, check the available disk space, and choose the appropriate optimization.
+4. **Reclaim disk space after cleanup.** In **Guide**, select **Recalculate estimate**. If there is space to reclaim, open **Maintenance**, check the available disk space, and choose the appropriate optimization.
 
 ### Install from the app store
 

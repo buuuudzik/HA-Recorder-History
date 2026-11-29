@@ -21,9 +21,9 @@ Sprawdź, które encje zajmują najwięcej miejsca, zobacz efekt deduplikacji pr
 
 Zrzuty poniżej pokazują dane przykładowe.
 
-1. **Zmierz historię.** W **Easy Mode** kliknij **Przeanalizuj wszystkie encje**. Później użyj **Sprawdź brakujące encje**, aby uzupełnić wykaz, lub **Odśwież wszystkie**, jeśli pomiary są stare.
+1. **Zmierz historię.** W **Kreatorze** kliknij **Przeanalizuj wszystkie encje**. Później użyj **Sprawdź brakujące encje**, aby uzupełnić wykaz, lub **Odśwież wszystkie**, jeśli pomiary są stare.
 
-   ![Easy Mode pokazuje kompletność analizy, największe encje i dzisiejsze wolne miejsce na dysku](docs/media/easy-mode.png)
+   ![Kreator pokazuje kompletność analizy, największe encje i dzisiejsze wolne miejsce na dysku](docs/media/easy-mode.png)
 
 2. **Wybierz encję do czyszczenia.** W **Wykazie encji** sortuj po **Rozmiarze logicznym** lub **Wpisach**. Kalendarz z plusem tworzy harmonogram, a kalendarz z haczykiem otwiera edycję. Przycisk ▶ pokazuje dostępne tryby uruchomienia.
 
@@ -33,7 +33,7 @@ Zrzuty poniżej pokazują dane przykładowe.
 
    ![Edytor harmonogramu porównuje oryginalne i zachowane odczyty dla dwóch delt rocznych](docs/media/schedule-preview.png)
 
-4. **Odzyskaj miejsce po czyszczeniu.** W **Easy Mode** kliknij **Przelicz szacunek**. Jeśli jest miejsce do odzyskania, otwórz **Konserwację**, sprawdź zapas na dysku i wybierz odpowiednią optymalizację.
+4. **Odzyskaj miejsce po czyszczeniu.** W **Kreatorze** kliknij **Przelicz szacunek**. Jeśli jest miejsce do odzyskania, otwórz **Konserwację**, sprawdź zapas na dysku i wybierz odpowiednią optymalizację.
 
 ### Instalacja ze sklepu
 
