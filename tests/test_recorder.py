@@ -248,6 +248,18 @@ class RecorderTest(unittest.TestCase):
                 repack.run({**payload, "keep_days": 0}, job)
             self.assertEqual(repack.run(payload, job), {"queued": True, "repack": True})
             queue.assert_called_once_with(30)
+            table_job = JobControl("table", "repack", True, backend.name)
+            if isinstance(backend, MariaDB):
+                table_check = repack.space(table="states")
+                self.assertGreater(table_check["allocated"], 0)
+                self.assertLessEqual(table_check["allocated"], ready["allocated"])
+                self.assertEqual(repack.run({"table": "states", "confirmed": True}, table_job),
+                                 {"repack": True, "optimized_table": "states"})
+                self.assertEqual(run(backend, {"operation": "report"}, b"test-key", False)["entries"], 10)
+            with self.assertRaisesRegex(RequestError, "repackTableUnavailable"):
+                repack.run({"table": "missing", "confirmed": True, "override_space_check": True},
+                           JobControl("missing", "repack", True, backend.name))
+            queue.assert_called_once_with(30)
 
     def test_repack_sensor_units_and_age(self):
         reading = {"state": "2.5", "last_reported": "2026-11-27T10:00:00+00:00",

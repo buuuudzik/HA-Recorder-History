@@ -1226,7 +1226,8 @@ function renderHistoryDetail() {
     scopeItems.splice(1, 1, t(scope.keep_days === 0 ? "purgeAll" : "historyKeepDays", { days: scope.keep_days ?? "—" }));
   }
   if (entry.operation === "repack") {
-    const retention = scope.keep_days === 365000 ? t("repackKeepAll")
+    const retention = scope.table ? t("repackTableScope", { table: scope.table })
+      : scope.keep_days === 365000 ? t("repackKeepAll")
       : t("historyKeepDays", { days: scope.keep_days ?? "—" });
     $("history-scope").textContent = scope.override_space_check ? `${retention} · ${t("repackOverride")}` : retention;
   } else {
@@ -1234,6 +1235,7 @@ function renderHistoryDetail() {
   }
   $("history-outcome").textContent = entry.error ? t(entry.error, { detail: entry.detail })
     : entry.operation === "inventory" && entry.result ? t("inventoryFinished", entry.result)
+      : entry.result?.optimized_table ? t("repackTableDone", { table: entry.result.optimized_table })
       : entry.result?.queued ? t(entry.result.repack ? "repackQueued" : "purgeQueued")
       : entry.result?.cleanup_error ? t("cleanupPartial", cleanupOutcome(entry.result))
       : entry.applying && entry.result ? t("deleted", { count: entry.result.deleted })
@@ -1828,6 +1830,7 @@ let repackCheck;
 let repackChecking = false;
 let repackRequest = 0;
 let repackFeedback;
+let repackTables = [];
 
 function updateRepackControls() {
   const allowOverride = cleanupAllowed && Boolean(repackCheck) && !repackCheck.ready
@@ -1837,6 +1840,7 @@ function updateRepackControls() {
   $("start-repack").disabled = !cleanupAllowed || busy || Boolean(active) || repackChecking
     || !(repackCheck?.ready || (allowOverride && $("repack-override").checked)) || !$("repack-confirmed").checked;
   $("check-repack").disabled = repackChecking;
+  $("repack-target").disabled = busy || Boolean(active) || repackChecking;
   const job = active?.operation === "repack" ? active : undefined;
   $("repack-active").hidden = !job;
   if (job) {
@@ -1847,12 +1851,23 @@ function updateRepackControls() {
 
 function renderRepack() {
   const check = repackCheck;
+  const target = $("repack-target");
+  const selected = target.value;
+  target.replaceChildren(new Option(t("repackWholeDatabase"), ""), ...repackTables.map((name) => new Option(name, name)));
+  target.value = selected;
+  const tableSelected = Boolean(target.value);
+  $("repack-target-field").hidden = !repackTables.length;
+  $("repack-retention").hidden = tableSelected;
+  $("repack-days").disabled = tableSelected;
+  $("repack-space-hint").textContent = t(tableSelected ? "repackTableSpaceHint" : "repackSpaceHint");
+  $("repack-acknowledge").textContent = t(tableSelected ? "repackTableAcknowledge" : "repackAcknowledge");
+  $("start-repack").textContent = t(tableSelected ? "repackOptimizeTable" : "repackStart");
   $("repack-check-status").textContent = repackChecking ? t("repackChecking")
     : check?.reason ? t(check.reason, { detail: check.detail }) : check?.ready ? t("repackReady") : "";
   $("repack-status").textContent = repackFeedback ? t(repackFeedback.key, repackFeedback.values) : "";
   $("repack-space").hidden = check?.allocated == null;
   if (check?.allocated != null) {
-    const values = [[t("repackDatabaseSize"), bytes(check.allocated)], [t("repackRequired"), bytes(check.required)]];
+    const values = [[t(tableSelected ? "repackTableSize" : "repackDatabaseSize"), bytes(check.allocated)], [t("repackRequired"), bytes(check.required)]];
     for (const volume of check.volumes) {
       const label = volume.sensor ? `${t(volume.label)} (${volume.sensor})` : t(volume.label);
       values.push([label, volume.free == null ? "—" : bytes(volume.free)]);
@@ -1860,7 +1875,7 @@ function renderRepack() {
     metrics(values, "repack-space");
   }
   const tables = check?.tables ?? [];
-  $("repack-preview").hidden = !tables.length;
+  $("repack-preview").hidden = tableSelected || !tables.length;
   if (tables.length) {
     table("repack-tables", [t("repackTable"), t("repackDatabaseSize")],
       tables.map((row) => [row.name, bytes(row.allocated)]));
@@ -1870,12 +1885,17 @@ function renderRepack() {
 
 async function checkRepack() {
   const request = ++repackRequest;
+  const table = $("repack-target").value;
   $("repack-override").checked = false;
   repackChecking = true;
   renderRepack();
   try {
-    const result = await jsonResponse(await fetch("./api/repack"));
-    if (request === repackRequest) repackCheck = result;
+    const query = table ? `?${new URLSearchParams({ table })}` : "";
+    const result = await jsonResponse(await fetch(`./api/repack${query}`));
+    if (request === repackRequest) {
+      repackCheck = result;
+      repackTables = result.table_options ?? [];
+    }
   } catch (error) {
     if (request === repackRequest) repackCheck = { reason: error.message, detail: error.cause };
   } finally {
@@ -1887,6 +1907,12 @@ async function checkRepack() {
 }
 
 $("check-repack").addEventListener("click", checkRepack);
+$("repack-target").addEventListener("change", () => {
+  $("repack-confirmed").checked = false;
+  repackCheck = undefined;
+  repackFeedback = undefined;
+  checkRepack();
+});
 $("repack-confirmed").addEventListener("change", updateRepackControls);
 $("repack-override").addEventListener("change", updateRepackControls);
 $("repack-days").addEventListener("input", () => {
@@ -1897,6 +1923,7 @@ $("repack-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if ($("start-repack").disabled) return;
   const days = $("repack-days").value;
+  const table = $("repack-target").value;
   const override = !repackCheck?.ready && $("repack-override").checked;
   if (override && !window.confirm(t("repackOverrideConfirm"))) return;
   $("repack-confirmed").checked = false;
@@ -1905,8 +1932,9 @@ $("repack-form").addEventListener("submit", async (event) => {
   setBusy(true);
   renderRepack();
   try {
-    await run({ operation: "repack", keep_days: days ? Number(days) : 365000, confirmed: true, override_space_check: override });
-    repackFeedback = { key: "repackQueued" };
+    const target = table ? { table } : { keep_days: days ? Number(days) : 365000 };
+    await run({ operation: "repack", ...target, confirmed: true, override_space_check: override });
+    repackFeedback = table ? { key: "repackTableDone", values: { table } } : { key: "repackQueued" };
   } catch (error) {
     repackFeedback = { key: error.message, values: { detail: error.cause } };
   } finally {

@@ -99,6 +99,8 @@ Kontrola jest ponawiana przed wysłaniem, a Recorder wykonuje zadanie w tle. Wol
 
 Opcja `mariadb_analysis_timeout` określa czas oczekiwania na dane z MariaDB podczas analiz i czyszczenia. Domyślnie wynosi 600 sekund. Po utracie połączenia w trakcie pomiaru encji aplikacja zapisuje jej identyfikator w logu i ponawia pomiar na nowym połączeniu. Jeśli ponowna próba się nie powiedzie, zapisane pomiary pozostają w wykazie. Po sprawdzeniu logów MariaDB możesz uruchomić **Przeanalizuj encje bez pomiaru**.
 
+W **Konserwacji** możesz też wybrać jedną tabelę z bazy MariaDB. Dodatek wykonuje wtedy `OPTIMIZE TABLE` na tej tabeli i sprawdza wolne miejsce na podstawie jej rozmiaru. Konto MariaDB potrzebuje uprawnień `SELECT` i `INSERT` do wybranej tabeli.
+
 ## Harmonogramy i czyszczenie bez podglądu
 
 W zakładce **Harmonogramy** wybierz jedną encję i ustaw uproszczenie z deltą lub usunięcie historii z okresem zachowania. Przy uproszczeniu okres zachowania wyznacza, ile ostatnich dni pominąć. **Deduplikuj całą historię** pomija ten limit w kolejnych wykonaniach. **Deduplikuj teraz całą historię** może pominąć go jednorazowo, bez zmiany harmonogramu. Obie opcje stosują deltę i ewentualny dodatkowy stan do usunięcia. Są dostępne wyłącznie przy upraszczaniu. Możesz wybrać termin jednorazowy, codzienny, tygodniowy albo miesięczny. Harmonogram używa strefy zapisanej przy jego utworzeniu. Pomija miesiące bez wybranego dnia i godziny nieistniejące przy zmianie czasu.

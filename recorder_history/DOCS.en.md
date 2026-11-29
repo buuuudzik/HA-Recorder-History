@@ -93,6 +93,8 @@ Each checked volume needs at least twice the estimated database size plus 512 Mi
 
 The app checks space again just before submitting. Recorder executes the job in the background. Free space can change before the rebuild starts. [Disk space requirements](https://www.home-assistant.io/integrations/recorder/#disk-space-requirements) · [Recorder action](https://www.home-assistant.io/actions/recorder.purge/)
 
+In **Maintenance**, select a single MariaDB table to run `OPTIMIZE TABLE` on that table. The space check uses the selected table’s size. The MariaDB account needs `SELECT` and `INSERT` privileges on the target table.
+
 ## Schedules and direct cleanup
 
 In **Schedules**, choose a single entity and either simplify with a delta or purge its history with a retention period. For simplification, the period excludes recent days. Use **Deduplicate all history** to skip that limit on subsequent runs or **Deduplicate all history now** to skip it once without changing the schedule. Both use the configured delta and optional extra state. These options are available only for simplification. Schedules can run once, daily, weekly or monthly and retain their selected time zone. They skip months without the selected day and nonexistent local times during clock changes.

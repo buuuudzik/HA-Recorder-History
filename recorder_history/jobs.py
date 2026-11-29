@@ -255,8 +255,12 @@ class History:
             scope["all_history"] = True
         if job.operation == "inventory" and isinstance(payload.get("mode"), str):
             scope["mode"] = payload["mode"]
-        if job.operation == "repack" and payload.get("override_space_check") is True:
-            scope["override_space_check"] = True
+        if job.operation == "repack":
+            if payload.get("override_space_check") is True:
+                scope["override_space_check"] = True
+            table = payload.get("table")
+            if isinstance(table, str) and 1 <= len(table) <= 64:
+                scope["table"] = table
         days = payload.get("keep_days")
         if type(days) is int and 0 <= days <= 365000:
             scope["keep_days"] = days

@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.9.23
+
+- Optimize one selected MariaDB table and use its size for the disk-space check.
+
 ## 0.9.22
 
 - Add a one-run disk-space override for repack and a preview of the largest MariaDB tables.

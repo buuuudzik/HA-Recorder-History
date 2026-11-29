@@ -179,6 +179,14 @@ class MariaSession:
             cursor.execute(sql.replace("?", "%s"), tuple(params))
             return cursor.fetchall(), cursor.rowcount
 
+    def optimize_table(self, table):
+        from pymysql.cursors import DictCursor
+
+        identifier = "`" + table.replace("`", "``") + "`"
+        with self.connection.cursor(DictCursor) as cursor:
+            cursor.execute(f"OPTIMIZE TABLE {identifier}")
+            return cursor.fetchall()
+
     @contextmanager
     def stream(self, sql, params):
         from pymysql.cursors import SSDictCursor

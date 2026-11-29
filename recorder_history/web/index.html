@@ -363,7 +363,10 @@
             data-tooltip="repackCheck"></button>
         </div>
         <p class="maintenance-warning" data-i18n="repackWarning">Repack can slow Home Assistant and temporarily use additional disk space.</p>
-        <p class="hint" data-i18n="repackSpaceHint"></p>
+        <label id="repack-target-field" hidden><span data-i18n="repackTarget">Target</span>
+          <select id="repack-target"></select>
+        </label>
+        <p class="hint" data-i18n="repackSpaceHint" id="repack-space-hint"></p>
         <div id="repack-space" class="metrics" hidden></div>
         <p id="repack-check-status" role="status"></p>
         <details id="repack-preview" hidden>
@@ -372,13 +375,15 @@
           <div id="repack-tables" class="table-scroll" role="region" tabindex="0" data-aria-label="repackPreview"></div>
         </details>
         <form id="repack-form">
+          <div id="repack-retention">
           <label for="repack-days" data-i18n="repackKeepDays">Days to retain</label>
           <input id="repack-days" type="number" min="1" max="365000" step="1"
             data-placeholder="repackKeepAll" placeholder="Keep existing history">
           <p class="hint" data-i18n="repackRetentionHint"></p>
+          </div>
           <label class="checkbox-label repack-confirmation">
             <input id="repack-confirmed" type="checkbox">
-            <span data-i18n="repackAcknowledge"></span>
+            <span id="repack-acknowledge" data-i18n="repackAcknowledge"></span>
           </label>
           <label class="checkbox-label repack-confirmation" id="repack-override-field" hidden>
             <input id="repack-override" type="checkbox">

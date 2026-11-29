@@ -278,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
             self.entity_state(url.query)
         elif path == "/api/repack":
             try:
-                self.send_json(200, self.server.repack.space())
+                self.send_json(200, self.server.repack.space(table=parse_qs(url.query).get("table", [None])[0]))
             except RequestError as error:
                 self.send_json(400, {"error": str(error)})
             except DatabaseError as error:

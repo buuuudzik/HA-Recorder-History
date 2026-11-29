@@ -67,19 +67,31 @@ class Repack:
             "repackTempDisk": options.get("repack_temp_free_sensor"),
         }
 
-    def space(self, control=None):
+    @staticmethod
+    def table_sizes(db):
+        rows, _ = db.execute("""
+            SELECT TABLE_NAME AS name,
+                   COALESCE(DATA_LENGTH, 0) + COALESCE(INDEX_LENGTH, 0) AS allocated
+            FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
+            ORDER BY allocated DESC, name
+        """)
+        return [{"name": row["name"], "allocated": int(row["allocated"])} for row in rows]
+
+    def space(self, control=None, table=None):
         tables = []
-        if isinstance(self.backend, MariaDB) and control is None:
-            with self.backend.transaction(write=False) as db:
-                rows, _ = db.execute("""
-                    SELECT TABLE_NAME AS name,
-                           COALESCE(DATA_LENGTH, 0) + COALESCE(INDEX_LENGTH, 0) AS allocated
-                    FROM information_schema.TABLES
-                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
-                    ORDER BY allocated DESC, name
-                """)
-            allocated = sum(int(row["allocated"]) for row in rows)
-            tables = [{"name": row["name"], "allocated": int(row["allocated"])} for row in rows[:10]]
+        if table is not None and not isinstance(self.backend, MariaDB):
+            raise RequestError("repackTableUnavailable")
+        if isinstance(self.backend, MariaDB) and (control is None or table is not None):
+            with self.backend.transaction(write=False, control=control, finalize=False) as db:
+                tables = self.table_sizes(db)
+            if table is None:
+                allocated = sum(item["allocated"] for item in tables)
+            else:
+                selected = next((item for item in tables if item["name"] == table), None)
+                if selected is None:
+                    raise RequestError("repackTableUnavailable")
+                allocated = selected["allocated"]
         else:
             allocated = database_size(self.backend, control)
         if isinstance(self.backend, SQLite):
@@ -118,28 +130,45 @@ class Repack:
             elif not self.cleanup:
                 reason = "cleanupForbidden"
         return {"backend": self.backend.name, "allocated": allocated, "required": required,
-                "volumes": volumes, "ready": reason is None, "reason": reason, "tables": tables or []}
+                "volumes": volumes, "ready": reason is None, "reason": reason, "tables": (tables or [])[:10], "table_options": [item["name"] for item in tables or []]}
 
     def run(self, payload, control):
         if not self.cleanup:
             raise RequestError("cleanupForbidden")
         if payload.get("confirmed") is not True:
             raise RequestError("repackConfirmationRequired")
+        table = payload.get("table")
         days = payload.get("keep_days")
-        if type(days) is not int or not 1 <= days <= MAX_KEEP_DAYS:
-            raise RequestError("invalidRepackDays")
+        if table is None:
+            if type(days) is not int or not 1 <= days <= MAX_KEEP_DAYS:
+                raise RequestError("invalidRepackDays")
+        elif not isinstance(self.backend, MariaDB) or not isinstance(table, str) or not 1 <= len(table) <= 64:
+            raise RequestError("repackTableUnavailable")
         override = payload.get("override_space_check", False)
         if type(override) is not bool:
             raise RequestError("invalidData")
         if override:
-            logging.warning("Job %s: repack submitted with disk space verification explicitly bypassed", control.id)
+            logging.warning("Job %s: disk space verification explicitly bypassed for this maintenance request", control.id)
         else:
             with control.phase("repackChecking"):
-                check = self.space(control)
+                check = self.space(control, table)
                 if not check["ready"]:
                     raise RequestError(check["reason"])
                 logging.info("Job %s: repack preflight passed; required=%s bytes free=%s",
                              control.id, check["required"], [volume["free"] for volume in check["volumes"]])
+        if table is not None:
+            with self.backend.transaction(write=True, control=control) as db:
+                if not any(item["name"] == table for item in self.table_sizes(db)):
+                    raise RequestError("repackTableUnavailable")
+                control.finish()
+                with control.phase("repackOptimizing"):
+                    result = db.optimize_table(table)
+                if (any(row["Msg_type"].lower() == "error" for row in result)
+                        or not any(row["Msg_type"].lower() == "status" and row["Msg_text"] == "OK" for row in result)):
+                    logging.warning("Job %s: OPTIMIZE TABLE for %s did not finish successfully: %s",
+                                    control.id, table, result)
+                    raise RequestError("repackOptimizeFailed")
+            return {"repack": True, "optimized_table": table}
         control.finish()
         with control.phase("repackSubmitting"):
             queue_repack(days)
