@@ -79,11 +79,9 @@ Use **Pause** next to the progress bar to finish the current measurement and pau
 
 The row’s refresh button remains available during a scan. It moves the entity to the front of the queue, immediately after the current measurement. If the scanner is idle, the measurement starts immediately. A manually paused scan waits for you to resume it.
 
-Use the icon with one filled bar to mark an entity as small. The inventory hides marked entities by default. Use **All entities** or **Only small** to reveal them, and click the button again to remove the mark. Marks are manual, survive scans and restarts, and affect only inventory visibility.
+The size button in each row shows the current mark. Choose one, two or three bars to mark the entity as small, medium or very large. Choose `?` to clear the saved mark. A calendar with a check indicates a linked schedule.
 
-Use two filled bars for a **medium** entity and three for a **very large** entity. Use **Only medium** to show medium entities. These entries remain visible by default and can be isolated with **Only very large**. Click the button again to clear the mark. Each entity can have one size mark.
-
-After cleanup has finished, use the target icon on an entity to measure and save its baseline. Later refreshes show the change in entry count and estimated size with shared attributes. You can sort the inventory by size growth. Use the funnel icon to refresh every entity matching the current search and filters, including those on later pages.
+The icons above the table toggle each size category independently. Small entities are hidden by default. The funnel refreshes all entities matching the current search and filters, including those on later pages.
 
 ## Database maintenance
 

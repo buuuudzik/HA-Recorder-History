@@ -81,11 +81,9 @@ Przycisk **Wstrzymaj** przy pasku postępu pozwala zakończyć bieżący pomiar 
 
 Przycisk odświeżania w wierszu wykazu jest dostępna także podczas skanowania. Po kliknięciu encja wskakuje na początek kolejki i zostanie zmierzona po bieżącej. Gdy kolejka jest bezczynna, pomiar rusza od razu. Podczas ręcznej pauzy encja oczekuje na wznowienie.
 
-Ikona z jednym wypełnionym słupkiem oznacza pozycję jako małą. Domyślnie wykaz ukrywa takie encje. Użyj filtra **Wszystkie encje** lub **Tylko małe**, aby je pokazać, a ponownym kliknięciem przycisku cofnąć oznaczenie. Oznaczenie jest ręczne i pozostaje zapisane po odświeżeniu pomiaru oraz po restarcie. Dotyczy widoczności w wykazie.
+Przycisk rozmiaru w wierszu pokazuje bieżące oznaczenie. Wybierz jeden, dwa lub trzy słupki, aby oznaczyć encję jako małą, średnią lub bardzo dużą. Wybierz `?`, aby usunąć oznaczenie. Oznaczenie jest zapisywane. Kalendarz ze znacznikiem wskazuje powiązany harmonogram.
 
-Dwa wypełnione słupki oznaczają encję jako **średnią**, a trzy jako **bardzo dużą**. Filtr **Tylko średnie** pokazuje encje oznaczone jako średnie. Te pozycje pozostają widoczne domyślnie i można je wybrać filtrem **Tylko bardzo duże**. Ponowne kliknięcie cofa oznaczenie. Każda encja może mieć jedno oznaczenie wielkości.
-
-Po zakończeniu czyszczenia kliknij ikonę celu przy encji, aby wykonać pomiar odniesienia. Kolejne odświeżenia pokazują różnicę w liczbie wpisów i szacowanym rozmiarze z uwzględnieniem współdzielonych atrybutów. Wykaz można sortować według wzrostu rozmiaru. Ikona lejka odświeża wszystkie pozycje pasujące do bieżącej wyszukiwarki i filtrów, również te z dalszych stron.
+Ikony nad tabelą niezależnie włączają widoczność każdej kategorii. Domyślnie małe encje są ukryte. Ikona lejka odświeża wszystkie pozycje pasujące do wyszukiwania i filtrów, również te z dalszych stron.
 
 ## Konserwacja bazy
 

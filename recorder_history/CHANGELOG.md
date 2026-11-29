@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.10.1
+
+- Simplify inventory size marking and filters, highlight linked schedules, and remove baseline comparisons.
+
 ## 0.10.0
 
 - Make Easy Mode the entry point and link inventory entities directly to schedules.

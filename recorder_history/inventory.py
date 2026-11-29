@@ -10,10 +10,8 @@ from recorder import ENTITY_ID, measure_entity
 MODES = ("all", "discover", "missing", "single", "filtered")
 PAGE_SIZE = 30
 MARKS = {"none": 0, "small": 1, "large": 2, "medium": 3}
-ORDER_BY = {"entity": "entity", "entries": "entries DESC, entity",
-            "size": "logical_bytes DESC, entity", "growth": "(stored_bytes - baseline_bytes) DESC, entity"}
-SIZE_FILTER = {"regular": " AND size_mark != 1", "all": "", "small": " AND size_mark = 1",
-               "large": " AND size_mark = 2", "medium": " AND size_mark = 3"}
+ORDER_BY = {"entity": "entity", "entries": "entries DESC, entity", "size": "logical_bytes DESC, entity"}
+SIZE_ALIASES = {"regular": ("none", "medium", "large"), "all": tuple(MARKS), "empty": ()}
 
 
 class Inventory:
@@ -28,7 +26,6 @@ class Inventory:
                     catalog TEXT NOT NULL, entity TEXT NOT NULL, measured REAL,
                     entries INTEGER, logical_bytes INTEGER, stored_bytes INTEGER,
                     size_mark INTEGER NOT NULL DEFAULT 0,
-                    baseline_measured REAL, baseline_entries INTEGER, baseline_bytes INTEGER,
                     PRIMARY KEY (catalog, entity)
                 ) WITHOUT ROWID
             """)
@@ -38,10 +35,6 @@ class Inventory:
                 db.execute("ALTER TABLE inventory RENAME COLUMN small TO size_mark")
             elif "size_mark" not in columns:
                 db.execute("ALTER TABLE inventory ADD COLUMN size_mark INTEGER NOT NULL DEFAULT 0")
-            for column, data_type in (("baseline_measured", "REAL"), ("baseline_entries", "INTEGER"),
-                                      ("baseline_bytes", "INTEGER")):
-                if column not in columns:
-                    db.execute(f"ALTER TABLE inventory ADD COLUMN {column} {data_type}")
 
     def set_mark(self, entity, mark):
         if (not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity)
@@ -57,13 +50,21 @@ class Inventory:
     def filter_sql(search, pending, order, size):
         if (not isinstance(search, str) or len(search) > 255 or type(pending) is not bool
                 or not isinstance(order, str) or order not in ORDER_BY
-                or not isinstance(size, str) or size not in SIZE_FILTER):
+                or not isinstance(size, str) or len(size) > 32):
             raise RequestError("invalidData")
         escaped = search.replace("!", "!!").replace("%", "!%").replace("_", "!_")
         condition = "catalog = ? AND entity LIKE ? ESCAPE '!'"
         if pending:
             condition += " AND measured IS NULL"
-        return condition + SIZE_FILTER[size], f"%{escaped}%", ORDER_BY[order]
+        marks = SIZE_ALIASES.get(size, size.split(","))
+        if any(mark not in MARKS for mark in marks):
+            raise RequestError("invalidData")
+        if marks:
+            values = ", ".join(str(MARKS[mark]) for mark in marks)
+            condition += f" AND size_mark IN ({values})"
+        else:
+            condition += " AND 0"
+        return condition, f"%{escaped}%", ORDER_BY[order]
 
     def list(self, search, pending, offset, order, size="regular"):
         condition, pattern, order_by = self.filter_sql(search, pending, order, size)
@@ -71,8 +72,6 @@ class Inventory:
             db.execute("BEGIN")
             rows = db.execute(f"""
                 SELECT entity, measured, entries, logical_bytes, stored_bytes,
-                    baseline_measured, entries - baseline_entries AS entries_change,
-                    stored_bytes - baseline_bytes AS bytes_change,
                     CASE size_mark WHEN 1 THEN 'small' WHEN 2 THEN 'large'
                         WHEN 3 THEN 'medium' ELSE 'none' END AS mark
                 FROM inventory WHERE {condition}
@@ -194,17 +193,10 @@ class Inventory:
                     measured = excluded.measured, entries = excluded.entries,
                     logical_bytes = excluded.logical_bytes, stored_bytes = excluded.stored_bytes
             """, (self.key, entity, measured, result["entries"], result["logical_bytes"], stored))
-            if control.current_baseline:
-                db.execute("""
-                    UPDATE inventory SET baseline_measured = ?, baseline_entries = ?, baseline_bytes = ?
-                    WHERE catalog = ? AND entity = ?
-                """, (measured, result["entries"], stored, self.key, entity))
 
     def run(self, payload, control):
         mode = payload.get("mode")
-        baseline = payload.get("baseline", False)
-        if (mode not in MODES or "token" in payload or type(baseline) is not bool
-                or (baseline and mode != "single")):
+        if mode not in MODES or "token" in payload:
             raise RequestError("invalidOperation")
         if mode == "single":
             entity = payload.get("entities")
@@ -221,7 +213,7 @@ class Inventory:
         if mode == "discover":
             control.finish()
         else:
-            control.prepare_scan(selected, baseline=baseline)
+            control.prepare_scan(selected)
             with control.phase("inventoryScanning"):
                 while (entity := control.take_entity()) is not None:
                     self.measure(entity, control)

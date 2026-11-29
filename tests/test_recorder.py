@@ -417,16 +417,16 @@ class RecorderTest(unittest.TestCase):
                              ["sensor.test"])
             self.assertEqual(inventory.list("", False, 0, "entity", "large")["entities"], [])
             inventory.set_mark("sensor.test", "large")
-            self.assertEqual(start("single", "sensor.test", baseline=True)["scanned"], 1)
+            self.assertEqual(start("single", "sensor.test")["scanned"], 1)
             with backend.transaction(write=True) as db:
                 db.execute("INSERT INTO states VALUES (20, 1, 'growth', NULL, 1, 20, NULL, NULL, NULL, NULL)")
-            filtered = {"search": "sensor.", "size": "large", "order": "growth", "pending": False}
+            filtered = {"search": "sensor.", "size": "large", "order": "size", "pending": False}
             with patch("inventory.PAGE_SIZE", 1):
                 self.assertEqual(start("filtered", filters=filtered)["scanned"], 1)
-            row = inventory.list("", False, 0, "growth", "large")["entities"][0]
-            self.assertIsNotNone(row["baseline_measured"])
-            self.assertEqual(row["entries_change"], 1)
-            self.assertEqual(row["bytes_change"], 38)
+            row = inventory.list("", False, 0, "size", "large")["entities"][0]
+            self.assertEqual(row["mark"], "large")
+            self.assertEqual(len(inventory.list("", False, 0, "size", "none,large")["entities"]), 2)
+            self.assertEqual(inventory.list("", False, 0, "size", "empty")["entities"], [])
             with patch("inventory.PAGE_SIZE", 1):
                 self.assertEqual(start("filtered", filters={**filtered, "size": "all"})["scanned"], 2)
             with backend.transaction(write=True) as db:

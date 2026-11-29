@@ -207,9 +207,6 @@ tbody tr:hover { background: var(--muted-surface); }
 #inventory-table td:first-child { width: 30%; }
 #inventory-table th:nth-child(2), #inventory-table th:last-child { white-space: nowrap; }
 @media (min-width: 1510px) { #inventory-table td:nth-child(5) { white-space: nowrap; } }
-.growth-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-variant-numeric: tabular-nums; }
-.growth-cell > span { white-space: nowrap; }
-.growth-positive { color: var(--danger); font-weight: 650; }
 #inventory-table .history-actions, #history-table .history-actions { flex-wrap: nowrap; }
 #history-detail { border-top: 1px solid var(--line); padding-top: .65rem; margin-top: .55rem; }
 #history-detail:has(+ #result) { margin-bottom: .65rem; }
@@ -293,18 +290,26 @@ dialog::backdrop { background: #06171999; }
 [data-size-mark="small"] { --mark-ink: var(--small-ink); --mark-soft: var(--small-soft); }
 [data-size-mark="medium"] { --mark-ink: var(--medium-ink); --mark-soft: var(--medium-soft); }
 [data-size-mark="large"] { --mark-ink: var(--large-ink); --mark-soft: var(--large-soft); }
-.size-badge, #inventory-table .icon-button[data-size-mark][aria-pressed="true"] {
-  color: var(--mark-ink);
-  background: var(--mark-soft);
+#inventory-table .inventory-size-picker {
+  position: relative;
+  min-width: var(--control-height, 2rem);
+  color: var(--mark-ink, var(--accent-ink));
+  background: var(--mark-soft, var(--accent-soft));
 }
-.size-badge {
-  display: inline-block;
-  padding: .1rem .45rem;
-  align-self: center;
-  border-radius: 999px;
-  font-size: .76rem;
-  font-weight: 650;
-  white-space: nowrap;
+.inventory-size-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.inventory-size-picker select:disabled { cursor: wait; }
+.inventory-size-picker:focus-within { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+#inventory-table .inventory-has-schedule {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 #repack-section { max-width: 66rem; }
@@ -467,3 +472,15 @@ dialog::backdrop { background: #06171999; }
 #repack-disk-chart { display: block; width: 100%; max-width: 850px; height: auto; }
 #repack-disk-note { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
 .maintenance-disk-primary { color: var(--accent-ink); }
+
+#inventory-size-filter { display: inline-flex; gap: .25rem; align-items: center; }
+#inventory-size-filter [aria-pressed="true"] {
+  color: var(--mark-ink, var(--accent-ink));
+  background: var(--mark-soft, var(--accent-soft));
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+#inventory-size-filter [aria-pressed="false"] {
+  color: var(--muted);
+  background: var(--muted-surface);
+}
+.inventory-size-picker { border-radius: .5rem; }

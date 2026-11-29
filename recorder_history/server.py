@@ -182,16 +182,16 @@ class Server(ThreadingHTTPServer):
             self.jobs[job.id] = now, future
             return job.id
 
-    def refresh_entity(self, entity, baseline=False):
-        if not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity) or type(baseline) is not bool:
+    def refresh_entity(self, entity):
+        if not isinstance(entity, str) or not ENTITY_ID.fullmatch(entity):
             raise RequestError("invalidEntities")
         for attempt in range(2):
             with self.lock:
                 job, future = self.active_job or (None, None)
                 if not future or future.done():
-                    job_id = self.submit({"operation": "inventory", "mode": "single", "entities": entity, "baseline": baseline})
+                    job_id = self.submit({"operation": "inventory", "mode": "single", "entities": entity})
                     return {"job": job_id, "queued": False, "active": self.active_job[0].snapshot()}
-                if job.prioritize_entity(entity, baseline):
+                if job.prioritize_entity(entity):
                     return {"job": job.id, "queued": True, "active": job.snapshot()}
                 if attempt or not job.scannable or job.cancelled.is_set():
                     break
@@ -483,7 +483,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/schedules":
                 response = self.server.schedule_action(payload)
             elif self.path == "/api/inventory/refresh":
-                response = self.server.refresh_entity(payload.get("entity"), payload.get("baseline", False))
+                response = self.server.refresh_entity(payload.get("entity"))
             elif self.path == "/api/inventory/mark":
                 self.server.inventory.set_mark(payload.get("entity"), payload.get("mark"))
                 self.send_json(200, {"mark": payload["mark"]})

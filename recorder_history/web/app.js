@@ -8,6 +8,8 @@ let language;
 let num;
 let pct;
 const iconPaths = {
+  calendarCheck: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 15l3 3 5-5",
+  question: "M9 8a3 3 0 1 1 5 2l-1.6 1.4a2 2 0 0 0-.4 1.6 M12 17h.01",
   calendar: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 14h2 M14 14h2 M8 17h2",
   chart: "M4 4v16h16 M7 14l4-4 3 2 5-6",
   check: "M5 12l4 4L19 6",
@@ -30,11 +32,12 @@ const iconPaths = {
 };
 
 const sizeIconLevels = { size1: 1, size2: 2, size3: 3 };
-const inventorySizeActions = [
-  { mark: "small", label: "Small", icon: "size1" },
-  { mark: "medium", label: "Medium", icon: "size2" },
-  { mark: "large", label: "Large", icon: "size3" },
-];
+const inventorySizes = {
+  none: "question",
+  small: "size1",
+  medium: "size2",
+  large: "size3",
+};
 
 function drawIcon(name) {
   const namespace = "http://www.w3.org/2000/svg";
@@ -1385,10 +1388,6 @@ function updateInventoryControls() {
     labelIcon(button, t(active?.accepts_entities ? "inventoryPrioritize"
       : unmeasured ? "inventoryFetchOne" : "inventoryScanOne"));
   }
-  for (const button of $("inventory-table").querySelectorAll("[data-baseline-entity]")) {
-    button.disabled = refreshingEntities.has(button.dataset.baselineEntity)
-      || (active ? !active.accepts_entities : busy);
-  }
 }
 
 function renderInventoryProgress() {
@@ -1429,24 +1428,20 @@ function renderInventoryProgress() {
   } else bar.removeAttribute("value");
 }
 
-function growthCell(row) {
-  const cell = document.createElement("span");
-  cell.className = "growth-cell";
-  if (row.baseline_measured == null) {
-    cell.append(textElement("span", "—"));
-  } else {
-    const signedBytes = (row.bytes_change > 0 ? "+" : row.bytes_change < 0 ? "−" : "")
-      + bytes(Math.abs(row.bytes_change));
-    const entries = (row.entries_change > 0 ? "+" : "") + num.format(row.entries_change);
-    const delta = textElement("span", t("inventoryGrowthValue", { entries, size: signedBytes }));
-    delta.title = t("inventoryBaselineDate", { date: localDate(row.baseline_measured) });
-    delta.className = row.bytes_change > 0 || row.entries_change > 0 ? "growth-positive" : "";
-    cell.append(delta);
+function inventorySizePicker(row) {
+  const picker = document.createElement("span");
+  picker.className = "icon-button inventory-size-picker";
+  picker.dataset.sizeMark = row.mark;
+  const select = document.createElement("select");
+  for (const mark of Object.keys(inventorySizes)) {
+    select.add(new Option(t(mark === "none" ? "inventorySizeUnknown" : `${mark}SizeBadge`), mark));
   }
-  const baseline = iconButton("target", "inventorySetBaseline", () => refreshInventoryEntity(row.entity, true));
-  baseline.dataset.baselineEntity = row.entity;
-  cell.append(baseline);
-  return cell;
+  select.value = row.mark;
+  labelIcon(select, t("inventorySizeLabel"));
+  select.disabled = updatingMarkedEntities.has(row.entity);
+  select.addEventListener("change", () => setSizeMark(row.entity, select));
+  picker.append(drawIcon(inventorySizes[row.mark]), select);
+  return picker;
 }
 
 let extremaAnchor;
@@ -1513,6 +1508,7 @@ window.addEventListener("resize", closeExtrema);
 window.addEventListener("scroll", closeExtrema, true);
 
 function renderInventory() {
+  renderInventorySizeFilters();
   closeExtrema();
   $("inventory-status").textContent = inventoryError ? t(inventoryError.key, inventoryError.values)
     : inventoryLoadError ? t(inventoryLoadError.key, inventoryLoadError.values)
@@ -1523,14 +1519,13 @@ function renderInventory() {
   $("inventory-next").hidden = !inventory?.more;
   if (!inventory?.entities.length) $("inventory-table").replaceChildren();
   if (inventory?.entities.length) {
-    table("inventory-table", ["entity", "entries", "logicalSize", "sharedSize", "inventoryMeasured", "inventoryGrowth", "historyActions"]
+    table("inventory-table", ["entity", "entries", "logicalSize", "sharedSize", "inventoryMeasured", "historyActions"]
       .map((key) => t(key)), inventory.entities.map((row) => {
       const actions = document.createElement("div");
       actions.className = "history-actions";
       const scan = iconButton("refresh", "inventoryScanOne", () => refreshInventoryEntity(row.entity));
       scan.dataset.scanEntity = row.entity;
       if (row.measured == null) scan.dataset.unmeasured = "true";
-      const marking = updatingMarkedEntities.has(row.entity);
       const entity = entityCell(row.entity);
       const numeric = numericEntities.get(row.entity) ?? /^(sensor|number|input_number|counter)\./.test(row.entity);
       if (numeric) {
@@ -1538,20 +1533,17 @@ function renderInventory() {
         extrema.classList.add("inventory-extrema-button");
         entity.append(extrema);
       }
-      if (row.mark !== "none") {
-        const badge = textElement("span", t(`${row.mark}SizeBadge`));
-        badge.className = "size-badge";
-        badge.dataset.sizeMark = row.mark;
-        entity.append(badge);
-      }
       const linked = schedules.filter((item) => item.scope.entities === row.entity);
       for (const item of linked) {
         const caption = textElement("small", scheduleDisplayName(item.name, item.scope));
         caption.className = "inventory-linked-schedule";
         entity.append(caption);
       }
-      actions.append(iconButton("calendar", linked.length ? "inventoryEditSchedule" : "inventoryCreateSchedule",
-        () => openInventorySchedule(row.entity, linked)), scan);
+      const calendar = iconButton(linked.length ? "calendarCheck" : "calendar",
+        linked.length ? "inventoryEditSchedule" : "inventoryCreateSchedule",
+        () => openInventorySchedule(row.entity, linked));
+      if (linked.length) calendar.classList.add("inventory-has-schedule");
+      actions.append(calendar, scan);
       if (linked.length === 1 && cleanupAllowed) {
         const schedule = linked[0];
         actions.append(iconButton("play", "scheduleRun", async () => {
@@ -1564,17 +1556,10 @@ function renderInventory() {
           if (scheduleStatus) feedback.textContent = t(scheduleStatus.key, scheduleStatus.values);
         }));
       }
-      for (const { mark, label, icon } of inventorySizeActions) {
-        const selected = row.mark === mark;
-        const button = iconButton(icon, `${selected ? "unmark" : "mark"}${label}`, () => toggleSizeMark(row, mark));
-        button.dataset.sizeMark = mark;
-        button.setAttribute("aria-pressed", String(selected));
-        button.disabled = marking;
-        actions.append(button);
-      }
+      actions.append(inventorySizePicker(row));
       return [entity, row.entries == null ? "—" : num.format(row.entries),
         row.logical_bytes == null ? "—" : bytes(row.logical_bytes), row.stored_bytes == null ? "—" : bytes(row.stored_bytes),
-        row.measured == null ? t("inventoryPending") : localDate(row.measured), growthCell(row), actions];
+        row.measured == null ? t("inventoryPending") : localDate(row.measured), actions];
     }));
   } else if (inventory?.total && !inventoryError && !inventoryLoadError && !inventorySummary) {
     $("inventory-status").textContent = t("inventoryNoResults");
@@ -1585,7 +1570,8 @@ function renderInventory() {
 
 function inventoryFilters() {
   return { search: $("inventory-search").value.trim(), order: $("inventory-order").value || "entity",
-    size: $("inventory-size-filter").value || "regular", pending: $("only-missing").checked };
+    size: [...$("inventory-size-filter").querySelectorAll('[aria-pressed="true"]')]
+      .map((button) => button.dataset.sizeMark).join(",") || "empty", pending: $("only-missing").checked };
 }
 
 async function refreshInventory(offset = inventoryOffset) {
@@ -1634,30 +1620,30 @@ async function scanInventory(mode) {
   }
 }
 
-async function toggleSizeMark(row, mark) {
-  if (updatingMarkedEntities.has(row.entity)) return;
-  updatingMarkedEntities.add(row.entity);
+async function setSizeMark(entity, select) {
+  if (updatingMarkedEntities.has(entity)) return;
+  updatingMarkedEntities.add(entity);
   inventoryError = undefined;
   inventorySummary = undefined;
-  renderInventory();
   try {
-    await postJson("./api/inventory/mark", { entity: row.entity, mark: row.mark === mark ? "none" : mark });
+    select.disabled = true;
+    await postJson("./api/inventory/mark", { entity, mark: select.value });
   } catch (error) {
     inventoryError = { key: error.message };
   } finally {
-    updatingMarkedEntities.delete(row.entity);
+    updatingMarkedEntities.delete(entity);
     await refreshInventory();
   }
 }
 
-async function refreshInventoryEntity(entity, baseline = false) {
+async function refreshInventoryEntity(entity) {
   if (refreshingEntities.has(entity) || (active ? !active.accepts_entities : busy)) return;
   refreshingEntities.add(entity);
   inventoryError = undefined;
   inventorySummary = undefined;
   updateInventoryControls();
   try {
-    const response = await postJson("./api/inventory/refresh", { entity, baseline });
+    const response = await postJson("./api/inventory/refresh", { entity });
     active = response.active;
     renderActive();
     if (!response.queued) inventorySummary = await waitForJob(response.job);
@@ -1733,7 +1719,25 @@ $("scan-filtered").addEventListener("click", () => scanInventory("filtered"));
 $("scan-all").addEventListener("click", () => scanInventory("all"));
 $("inventory-search").addEventListener("input", inventoryFilterChanged);
 $("inventory-order").addEventListener("change", inventoryFilterChanged);
-$("inventory-size-filter").addEventListener("change", inventoryFilterChanged);
+function renderInventorySizeFilters() {
+  const group = $("inventory-size-filter");
+  group.setAttribute("aria-label", t("inventorySizeFilter"));
+  for (const [mark, icon] of Object.entries(inventorySizes)) {
+    const key = mark === "none" ? "inventorySizeUnknown" : `${mark}SizeBadge`;
+    const existing = group.querySelector(`[data-size-mark="${mark}"]`);
+    if (existing) {
+      labelIcon(existing, t(key));
+      continue;
+    }
+    const button = iconButton(icon, key, (control) => {
+      control.setAttribute("aria-pressed", String(control.getAttribute("aria-pressed") !== "true"));
+      inventoryFilterChanged();
+    });
+    button.dataset.sizeMark = mark;
+    button.setAttribute("aria-pressed", String(mark !== "small"));
+    group.append(button);
+  }
+}
 $("only-missing").addEventListener("change", inventoryFilterChanged);
 $("inventory-previous").addEventListener("click", () => refreshInventory(Math.max(0, inventoryOffset - inventoryPageSize)));
 $("inventory-next").addEventListener("click", () => refreshInventory(inventoryOffset + inventoryPageSize));
