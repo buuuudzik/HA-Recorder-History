@@ -2,6 +2,10 @@
 
 const messages = {
   "en": {
+    "aboutTitle": "About Recorder History",
+    "aboutVersion": "Version",
+    "aboutDescription": "Inspect the history stored by Home Assistant Recorder and schedule database cleanup.",
+    "aboutSupport": "If the app is useful to you, you can support its development.",
     "inventoryCreateSchedule": "Create schedule for this entity",
     "inventoryEditSchedule": "Open linked schedule",
     "scheduleEntityTaken": "This entity already has a schedule. Edit it or select another entity.",
@@ -474,6 +478,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Unavailable"
   },
   "pl": {
+    "aboutTitle": "O aplikacji Recorder History",
+    "aboutVersion": "Wersja",
+    "aboutDescription": "Analizuje historię zapisywaną przez Recorder w Home Assistant i pozwala zaplanować czyszczenie bazy.",
+    "aboutSupport": "Jeśli aplikacja Ci się przydaje, możesz wesprzeć jej rozwój.",
     "inventoryCreateSchedule": "Utwórz harmonogram encji",
     "inventoryEditSchedule": "Otwórz powiązany harmonogram",
     "scheduleEntityTaken": "Ta encja ma już harmonogram. Edytuj go lub wybierz inną encję.",
@@ -946,6 +954,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Niedostępny"
   },
   "de": {
+    "aboutTitle": "Über Recorder History",
+    "aboutVersion": "Version",
+    "aboutDescription": "Untersucht den Home-Assistant-Recorder-Verlauf und plant Datenbankbereinigungen.",
+    "aboutSupport": "Wenn dir die App hilft, kannst du ihre Entwicklung unterstützen.",
     "inventoryCreateSchedule": "Zeitplan für diese Entität erstellen",
     "inventoryEditSchedule": "Verknüpften Zeitplan öffnen",
     "scheduleEntityTaken": "Diese Entität hat bereits einen Zeitplan. Bearbeite ihn oder wähle eine andere Entität.",
@@ -1418,6 +1430,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Nicht verfügbar"
   },
   "fr": {
+    "aboutTitle": "À propos de Recorder History",
+    "aboutVersion": "Version",
+    "aboutDescription": "Analysez l’historique de Home Assistant Recorder et planifiez le nettoyage de la base de données.",
+    "aboutSupport": "Si l’application vous est utile, vous pouvez soutenir son développement.",
     "inventoryCreateSchedule": "Créer une planification pour cette entité",
     "inventoryEditSchedule": "Ouvrir la planification associée",
     "scheduleEntityTaken": "Cette entité a déjà une planification. Modifiez-la ou choisissez une autre entité.",
@@ -1890,6 +1906,10 @@ const messages = {
     "summaryDatabaseUnavailable": "Indisponible"
   },
   "es": {
+    "aboutTitle": "Acerca de Recorder History",
+    "aboutVersion": "Versión",
+    "aboutDescription": "Consulta el historial de Home Assistant Recorder y programa la limpieza de la base de datos.",
+    "aboutSupport": "Si la aplicación te resulta útil, puedes apoyar su desarrollo.",
     "inventoryCreateSchedule": "Crear programación para esta entidad",
     "inventoryEditSchedule": "Abrir la programación vinculada",
     "scheduleEntityTaken": "Esta entidad ya tiene una programación. Edítala o elige otra entidad.",

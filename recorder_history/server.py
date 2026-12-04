@@ -1,5 +1,6 @@
 """Serve the dashboard through Supervisor ingress."""
 
+import re
 import json
 import logging
 import secrets
@@ -21,6 +22,16 @@ from maintenance import Repack, database_size
 from recorder import CleanupPreviews, ENTITY_ID, OPERATIONS, entity_extrema, expand_entities, run
 from schedules import Schedules
 
+def app_version():
+    try:
+        config = Path(__file__).with_name("config.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    match = re.search(r"""^version:[ \t]*["']?([\w.+-]+)""", config, re.MULTILINE)
+    return match[1] if match else None
+
+
+VERSION = app_version()
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/i18n.js": ("i18n.js", "text/javascript"),
@@ -324,6 +335,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in ASSETS:
             filename, mime = ASSETS[path]
             self.send_content(200, mime, (WEB / filename).read_bytes())
+        elif path == "/api/version":
+            self.send_json(200, {"version": VERSION})
         elif path == "/api/config":
             self.send_json(200, {"cleanup": self.server.cleanup, "language": self.server.language})
         elif path == "/api/schedules":

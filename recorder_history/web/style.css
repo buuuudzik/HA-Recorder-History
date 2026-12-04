@@ -596,3 +596,5 @@ dialog::backdrop { background: #06171999; }
 }
 .coffee-link:hover { background: #ffd35c; }
 .coffee-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+.about-panel .coffee-link { margin-block-start: .55rem; }

@@ -1,5 +1,12 @@
 "use strict";
 
+void fetch('./api/version').then(async response => {
+  if (!response.ok) return
+  const {version} = await response.json()
+  if (typeof version !== 'string' || !version) return
+  for (const field of document.querySelectorAll('[data-app-version]')) field.textContent = version
+}).catch(() => {})
+
 const $ = (id) => document.getElementById(id);
 const form = $("query");
 const config = fetch("./api/config").then((response) => response.json()).catch(() => ({}));
