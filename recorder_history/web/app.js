@@ -819,7 +819,7 @@ function invalidate() {
   setStatus();
 }
 
-const tabs = ["easy", "inventory", "summary", "analysis", "schedules", "repack", "history"];
+const tabs = ["easy", "inventory", "summary", "analysis", "schedules", "repack", "history", "settings"];
 
 function isTab(tab) {
   return currentTab === tab || (currentTab === "easy" && easyEmbeddedTab === tab);

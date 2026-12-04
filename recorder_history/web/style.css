@@ -586,3 +586,13 @@ dialog::backdrop { background: #06171999; }
 .inventory-schedule-badges { display: flex; flex-wrap: wrap; gap: .3rem; }
 .inventory-schedule-status progress { width: min(100%, 12rem); height: .55rem; accent-color: var(--accent); }
 #action-confirm-message { white-space: pre-line; overflow-wrap: anywhere; }
+
+.coffee-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-block-start: .65rem; padding: .35rem .65rem; min-block-size: 2rem;
+  border: 1px solid #e8c85b; border-radius: .55rem;
+  background: #ffe083; color: #302407; font-size: .85rem; font-weight: 650;
+  text-decoration: none; white-space: nowrap;
+}
+.coffee-link:hover { background: #ffd35c; }
+.coffee-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

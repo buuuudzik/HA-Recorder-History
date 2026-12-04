@@ -44,11 +44,19 @@
         tabindex="-1" data-i18n="repackTab">Maintenance</button>
       <button id="tab-history" role="tab" type="button" aria-selected="false" aria-controls="panel-history"
         tabindex="-1" data-i18n="historyTitle">Operation history</button>
+      <button id="tab-settings" role="tab" type="button" aria-selected="false" aria-controls="panel-settings"
+        tabindex="-1" data-i18n="settingsTitle">Settings</button>
     </div>
     <div id="inventory-size-palette" class="inventory-size-palette" popover="auto" role="group"></div>
     <div id="inventory-run-palette" class="inventory-size-palette inventory-run-palette" popover="auto" role="group"></div>
     <div id="inventory-extrema-tooltip" class="inventory-extrema-tooltip" role="tooltip" aria-live="polite" hidden></div>
     <p id="clipboard-status" class="visually-hidden" role="status"></p>
+    <div id="panel-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <section aria-labelledby="settings-heading">
+        <h2 id="settings-heading" data-i18n="settingsTitle">Settings</h2>
+        <a class="coffee-link" href="https://buymeacoffee.com/buuuudzik" target="_blank" rel="noopener noreferrer">Buy me a coffee</a>
+      </section>
+    </div>
     <div id="panel-analysis" class="tab-panel" role="tabpanel" aria-labelledby="tab-analysis" hidden>
       <div class="workspace">
         <aside class="tools" data-aria-label="queryTools">
